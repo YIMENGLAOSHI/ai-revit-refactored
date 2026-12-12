@@ -122,3 +122,5 @@ CI 增设 **`windows-gbk` 作业**（故意不设 UTF-8）锁死该行为——�
 pip install ifcopenshell   # src/IFCPipeline（IFC 导出与内核交叉核对）
 ```
 `requirements.txt` 只列必需项；没装 ifcopenshell 时 IFC 相关测试自动 skip，纯解析部分照常跑。
+
+| [garden-openbim-adapter](https://github.com/yimeng2026/garden-openbim-adapter) | Revit 侧对接的 IR/IFC 多后端层（T1 后端消费本仓 IR） |
