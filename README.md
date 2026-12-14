@@ -42,7 +42,7 @@ tools/bench/          §4 DSL 生成基准台架（可插拔 backend，默认离
 contracts/            plan_hash 跨语言黄金向量 + 生成器
 docs/                 UNIT-CONTRACT / PLAN-HASH-CONTRACT / PHASE-2-IFC / VERIFY-KIT / REVIEW-NOTES
 examples/             mecha_room.dsl 与它的 model/ifc/shapes/clash/3d 产物
-web/                  零依赖 WebGL 查看器（点选构件看语义）（点选构件回看语义与 Revit 计划）
+web/                  零依赖 WebGL 查看器（点选构件回看语义与 Revit 计划）
 tests/unit/           Python（unittest）+ C#（xunit）两侧测试
 ```
 
@@ -138,4 +138,8 @@ pip install ifcopenshell   # src/IFCPipeline（IFC 导出与内核交叉核对�
 ```
 `requirements.txt` 只列必需项；没装 ifcopenshell 时 IFC 相关测试自动 skip，纯解析部分照常跑。
 
+## 🔗 关联项目（千界花园）
+
+| 项目 | 关系 |
+|---|---|
 | [garden-openbim-adapter](https://github.com/yimeng2026/garden-openbim-adapter) | Revit 侧对接的 IR/IFC 多后端层（T1 后端消费本仓 IR） |
