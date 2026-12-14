@@ -1,8 +1,8 @@
 {
   "schema": "ai-revit.delivery/1",
-  "generated_at": "2026-12-14T23:39:26+08:00",
-  "source_commit": "ae2612c",
-  "source_tree_clean": false,
+  "generated_at": "2026-12-15T01:11:15+08:00",
+  "source_commit": "06cc5a3",
+  "source_tree_clean": true,
   "project": "机电机房-示例",
   "total_files": 35,
   "groups": [
@@ -336,13 +336,13 @@
     "渲染视觉门禁": {
       "source": "examples/render/render_evidence.json",
       "state": "STALE",
-      "reason": "跟踪文件有未提交改动，按 commit 绑定的证据不覆盖当前工作树",
+      "reason": "证据早于本次构建，且未标注与当前 HEAD 一致的 source_commit",
       "recorded_status": "PASS"
     },
     "无头C#验证": {
       "source": "docs/HEADLESS-CI-RUN.log",
       "state": "STALE",
-      "reason": "跟踪文件有未提交改动，按 commit 绑定的证据不覆盖当前工作树",
+      "reason": "证据早于本次构建，且未标注与当前 HEAD 一致的 source_commit",
       "recorded_status": "PASS"
     }
   },
