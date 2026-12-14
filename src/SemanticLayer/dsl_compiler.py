@@ -101,6 +101,12 @@ def static_check(src: str) -> List[str]:
         tree = ast.parse(src)
     except SyntaxError as exc:
         return [f"语法错误: {exc}"]
+    except RecursionError:
+        # 长表达式链（x = 1+1+...+1）在解析阶段就会栈溢出：py3.11 与 Windows 上先于节点上限触发。
+        # 这是"脚本太深"的正常拒绝，不能让非 DslError 的异常逃出去打崩进程内入口。
+        return ["表达式嵌套过深，解析失败（超过解释器递归上限）"]
+    except MemoryError:
+        return ["脚本过大，解析时内存不足"]
 
     node_count = sum(1 for _ in ast.walk(tree))
     if node_count > MAX_AST_NODES:

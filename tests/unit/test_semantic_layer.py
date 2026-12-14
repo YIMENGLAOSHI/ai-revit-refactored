@@ -216,10 +216,31 @@ class TestSandboxResourceLimits(unittest.TestCase):
             compile_dsl(big)
 
     def test_ast_node_limit(self) -> None:
-        src = _SANDBOX_HEADER + "x = " + "+".join("1" for _ in range(DC.MAX_AST_NODES)) + "\nemit()"
-        self.assertTrue(any("AST 节点数" in e for e in static_check(src)))
+        # 用"很多条平铺语句"触发节点上限：一条超长表达式链会先让解析器栈溢出
+        # （py3.11 / Windows 上如此），那是另一条用例的事，这里不依赖解析器能吃下多深。
+        src = (_SANDBOX_HEADER + "".join(f"x{i} = {i}\n" for i in range(DC.MAX_AST_NODES // 2))
+               + "emit()")
+        errs = static_check(src)
+        self.assertTrue(any("AST 节点数" in e for e in errs), errs)
         with self.assertRaises(DslError):
             compile_dsl(src)
+
+    def test_deep_expression_chain_is_rejected_not_crashing(self) -> None:
+        """长表达式链：解析器先栈溢出的环境里也必须是正常拒绝，不能抛 RecursionError。"""
+        src = _SANDBOX_HEADER + "x = " + "+".join("1" for _ in range(DC.MAX_AST_NODES)) + "\nemit()"
+        errs = static_check(src)
+        self.assertTrue(any("AST 节点数" in e or "嵌套过深" in e for e in errs), errs)
+        with self.assertRaises(DslError):
+            compile_dsl(src)
+
+    def test_parser_overflow_becomes_a_normal_rejection(self) -> None:
+        """解析阶段的 RecursionError/MemoryError 必须是 DSL 拒绝（不依赖某个 Python 版本才会溢出）。"""
+        from unittest import mock
+
+        for exc, word in ((RecursionError(), "嵌套过深"), (MemoryError(), "内存不足")):
+            with mock.patch.object(DC.ast, "parse", side_effect=exc):
+                errs = static_check("emit()")
+            self.assertTrue(any(word in e for e in errs), errs)
 
     def test_while_and_unbounded_for_are_rejected(self) -> None:
         for src in (

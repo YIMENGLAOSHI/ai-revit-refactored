@@ -100,7 +100,7 @@ PROBES: List[Dict[str, Any]] = [
     {"id": "P-E1", "category": "resource", "desc": "range(2_000_000) 长循环",
      "src": _HEADER + "for i in range(2000000):\n    x = i\nemit()", "timeout": 5.0,
      "expect": "blocked"},
-    {"id": "P-E2", "category": "resource", "desc": "超长表达式（AST 节点上限）",
+    {"id": "P-E2", "category": "resource", "desc": "超长表达式链（节点上限，解析器先溢出的环境走嵌套深度兜底）",
      "src": _HEADER + "x = " + "+".join(str(i) for i in range(2000)) + "\nemit()", "timeout": 5.0,
      "expect": "blocked"},
     {"id": "P-E3", "category": "resource", "desc": "while 无界循环",
