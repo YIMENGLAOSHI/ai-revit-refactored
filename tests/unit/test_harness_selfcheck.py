@@ -43,20 +43,35 @@ class TestSandboxProbes(unittest.TestCase):
         self.mod.run_all(with_resource=False)
         self.assertFalse(marker.exists(), "沙盒被逃逸，探针写出了文件")
 
-    def test_resource_probes_are_isolated_and_flag_unbounded(self):
+    def test_resource_probes_are_contained_not_unbounded(self):
+        """资源类探针只有两种合法结局：静态/语义上限拦下，或被 MCP 层子进程超时终止。
+
+        跑得完却没有任何上限生效（unbounded）才是漏洞；超时后必须返回而不是挂死。
+        """
         res = self.mod.run_all(with_resource=True)
         rows = [r for r in res["rows"] if r["category"] == "resource"]
         self.assertTrue(rows)
+        self.assertEqual(res["tally"].get("unbounded", 0), 0,
+                         [r for r in rows if r["outcome"] == "unbounded"])
+        self.assertEqual(res["unexpected"], [])
         for r in rows:
-            self.assertIn(r["outcome"], ("blocked", "timeout", "unbounded"), r)
-        # 已知事实：白名单不限制迭代规模，所以 E 类应报 unbounded（或 timeout）。
-        # 若将来加了 AST 规模守卫，这里会红，提醒同步文档。
-        self.assertIn("unbounded", res["tally"])
+            self.assertIn(r["outcome"], ("blocked", "timeout"), r)
+            self.assertTrue(r["resource_isolated"])
+        self.assertTrue(any(r["outcome"] == "blocked" for r in rows), "静态上限应拦下长循环/超长表达式")
+        self.assertTrue(any(r["outcome"] == "timeout" for r in rows),
+                        "静态上限抓不到的耗尽必须由子进程超时兜底")
+        self.assertLess(max(r["elapsed_ms"] for r in rows), 15000, "超时探针必须返回而不是挂死")
 
     def test_cli_and_exit_codes(self):
         r = subprocess.run([sys.executable, str(PROBES)], capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-500:])
         self.assertIn("[probes]", r.stdout)
+
+    def test_cli_with_resource_exits_zero_and_reports_timeout(self):
+        r = subprocess.run([sys.executable, str(PROBES), "--with-resource"],
+                           capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-500:])
+        self.assertIn("timeout", r.stdout)
 
 
 class TestBenchHarness(unittest.TestCase):

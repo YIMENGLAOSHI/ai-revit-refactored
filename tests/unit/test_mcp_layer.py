@@ -192,6 +192,29 @@ class TestMeshTool(unittest.TestCase):
         self.assertFalse(data["ok"])
         self.assertTrue(data["requires_human_decision"])
 
+    def test_out_of_level_opening_blocks_geometry_output(self):
+        """洞口竖向越界在 MCP 入口同样必须是 blocker，且不产出几何。"""
+        from src.McpServer.tools import mesh_tools
+
+        captured: Dict[str, Any] = {}
+
+        class FakeMcp:
+            def tool(self):
+                def deco(fn):
+                    captured[fn.__name__] = fn
+                    return fn
+                return deco
+
+        mesh_tools.register_mesh_tools(FakeMcp())
+        dsl = ('project("x", unit="mm")\nlevel("1F", elevation=0, height=3000)\n'
+               'grid_axis("A", x=0)\ngrid_axis("B", x=3000)\ngrid_axis("1", y=0)\n'
+               'wall("W", ("A", "1"), ("B", "1"), 200, "MU10-brick")\n'
+               'window("C-01", "W", dist=1000, sill=3000, width=1000, height=1500, family="C1015")\n'
+               'emit()')
+        data = json.loads(asyncio.run(captured["build_3d_model"](script=dsl)))
+        self.assertFalse(data["ok"])
+        self.assertIn("洞口 C-01 越界", data["blockers"])
+
 
 class TestPrintTool(unittest.TestCase):
     def test_plan_3d_print_emits_mm_and_reports_plates(self):
@@ -231,7 +254,12 @@ class TestPrintTool(unittest.TestCase):
 
 
 class TestDslTool(unittest.TestCase):
-    def test_compile_and_validate_dsl_returns_plan(self):
+    # 机电机房示例的 8 面墙 -> MockBridge 假模型里的真实 ElementId（101..108）
+    WALL_IDS = {"W-A": 101, "W-B": 102, "W-C": 103, "W-D": 104,
+                "W-E": 105, "W-F": 106, "W-G": 107, "W-H": 108}
+
+    @staticmethod
+    def _tool():
         from src.McpServer.tools import dsl_tools
 
         captured = {}
@@ -244,13 +272,85 @@ class TestDslTool(unittest.TestCase):
                 return deco
 
         dsl_tools.register_dsl_tools(FakeMcp())
+        return captured["fn"]
+
+    def test_compile_and_validate_dsl_returns_plan(self):
         dsl = (ROOT / "examples" / "mecha_room.dsl").read_text(encoding="utf-8")
-        out = asyncio.run(captured["fn"](script=dsl))
+        out = asyncio.run(self._tool()(script=dsl, wall_id_map=self.WALL_IDS))
         data = json.loads(out)
         self.assertEqual(data["blocker_count"], 0)
         self.assertGreater(data["issue_count"], 0, "示例应暴露至少一条人工决策项")
         self.assertIn("plan_hash", data["revit_plan"])
         self.assertEqual(data["revit_plan"]["counts"]["openings"], 8)
+        self.assertTrue(data["revit_plan"]["executable"])
+
+    def test_unmapped_openings_refuse_executable_plan(self):
+        """wallId=0 的洞口不能拿去 execute：必须报 blocker 且不给计划（更不给 plan_hash）。"""
+        dsl = (ROOT / "examples" / "mecha_room.dsl").read_text(encoding="utf-8")
+        data = json.loads(asyncio.run(self._tool()(script=dsl)))
+        self.assertIsNone(data["revit_plan"])
+        self.assertEqual(data["blocker_count"], 1)
+        issue = data["issues"][-1]
+        self.assertEqual(issue["item"], "洞口 wallId 映射")
+        self.assertEqual(issue["severity"], "blocker")
+        self.assertEqual(len(issue["measured"]), 8)
+
+    def test_mcp_plan_passes_mock_bridge_plan_and_execute(self):
+        """MCP 产出的计划必须原样被 BridgeServer 契约接受：plan 阶段的 planHash 就是计划里的
+        plan_hash，execute 凭它直接入队（不必再换算或重新求哈希）。"""
+        import time
+
+        from src.McpServer import revit_api
+
+        dsl = (ROOT / "examples" / "mecha_room.dsl").read_text(encoding="utf-8")
+        data = json.loads(asyncio.run(self._tool()(script=dsl, wall_id_map=self.WALL_IDS)))
+        plan = data["revit_plan"]
+        items = plan["openings"]
+
+        httpd, bridge = serve("127.0.0.1", 0, TOKEN)
+        try:
+            client = revit_api.RevitApiClient(host="127.0.0.1", port=bridge.http_port, token=TOKEN)
+            dry = asyncio.run(client.post("/place_openings/plan", {"items": items}))
+            self.assertEqual(dry["planHash"], plan["plan_hash"])
+            self.assertEqual(dry["itemCount"], 8)
+            self.assertEqual(len(bridge.model["openings"]), 0, "plan 竟然写了模型")
+
+            res = asyncio.run(client.post("/place_openings/execute", {
+                "items": items, "planHash": plan["plan_hash"], "taskId": "mcp-e2e"}))
+            self.assertEqual(res["status"], "queued")
+            self.assertEqual(res["batch_size"], 20)
+            task = {}
+            for _ in range(200):
+                task = asyncio.run(client.get(f"/task/{res['task_id']}"))
+                if task["status"] not in ("queued", "running"):
+                    break
+                time.sleep(0.05)
+            # 逐条几何（墙长）取决于宿主墙，mock 假模型与示例墙长并不一致，所以可能有个别条目报错；
+            # 这里只关心两阶段门禁：hash 被接受、任务入队并跑完，没有 planHash 类错误。
+            self.assertIn(task["status"], ("completed", "partial"), task)
+            self.assertEqual(task["completed"], 8)
+            self.assertFalse(any("planHash" in e for e in task["errors"]), task["errors"])
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_resource_exhaustion_returns_structured_timeout(self):
+        """静态上限抓不到的耗尽型脚本：MCP 工具必须在超时后返回结构化错误，而不是挂死。"""
+        import time
+        from unittest import mock
+
+        from src.SemanticLayer import sandbox
+
+        hog = ('project("p", unit="mm")\nlevel("1F", elevation=0, height=3000)\n'
+               'for i in range(100):\n    x = 7 ** 5000000\nemit()\n')
+        with mock.patch.object(sandbox, "DEFAULT_TIMEOUT_S", 1.0):
+            t0 = time.time()
+            data = json.loads(asyncio.run(self._tool()(script=hog)))
+            elapsed = time.time() - t0
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["error"]["code"], "timeout")
+        self.assertIn("limits", data["error"])
+        self.assertLess(elapsed, 8.0, "超时后必须返回，不能挂死 MCP 进程")
 
     def test_malicious_dsl_is_rejected_not_run(self):
         from src.McpServer.tools import dsl_tools

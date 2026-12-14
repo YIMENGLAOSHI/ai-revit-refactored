@@ -237,6 +237,55 @@ class TestBridgeContract(unittest.TestCase):
             code = e.code
         self.assertEqual(code, 400)
 
+    def test_19_batch_size_is_clamped_to_1_200(self):
+        """batchSize=0 在真机上是死循环（offset += 0）：契约是钳制到 [1, 200]，不是照单全收。"""
+        items = self._items(2)
+        h = req(self.base, "POST", "/place_openings/plan", {"items": items})[1]["planHash"]
+        for i, (requested, expected) in enumerate(
+                ((0, 1), (-5, 1), (5000, 200), (7, 7), (None, 20), ("abc", 20))):
+            code, res = req(self.base, "POST", "/place_openings/execute",
+                            {"items": items, "planHash": h, "batchSize": requested,
+                             "taskId": f"ct-bs-{i}"})
+            self.assertEqual(code, 202, requested)
+            self.assertEqual(res["batch_size"], expected, requested)
+            self.assertEqual(self.bridge.model["tasks"][f"ct-bs-{i}"]["batchSize"], expected)
+
+
+class TestCSharpGuardRailMirror(unittest.TestCase):
+    """无 dotnet 时的文本级防线：mock 镜像的护栏必须在 C# 源码里真实存在。
+
+    这些用例只做字符串级断言，**不等于编译通过**（本环境无 .NET SDK / RevitAPI.dll）。
+    """
+
+    def setUp(self):
+        self.api = (ROOT / "src" / "BridgeServer" / "Api" / "BridgeServer.cs").read_text(encoding="utf-8")
+        self.exec_ = (ROOT / "src" / "BridgeServer" / "Core" / "BatchedTaskExecutor.cs").read_text(encoding="utf-8")
+        self.app = (ROOT / "src" / "BridgeServer" / "App.cs").read_text(encoding="utf-8")
+        self.xunit = (ROOT / "tests" / "unit" / "TestBatchSizeGuard.cs").read_text(encoding="utf-8")
+
+    def test_api_clamps_batch_size(self):
+        self.assertIn("BatchedTaskExecutor.ClampBatchSize(req.BatchSize)", self.api)
+        self.assertNotIn("req.BatchSize ?? 20", self.api)
+
+    def test_executor_rejects_non_positive_batch_size(self):
+        self.assertIn("EnsureBatchSize(BatchSize)", self.exec_)
+        self.assertIn("ArgumentOutOfRangeException", self.exec_)
+
+    def test_xunit_covers_clamp_and_guard(self):
+        self.assertIn("ClampBatchSize", self.xunit)
+        self.assertIn("EnsureBatchSize", self.xunit)
+
+    def test_idling_sender_type_is_not_assumed(self):
+        self.assertNotIn("sender is UIApplication", self.app)
+        self.assertIn("ExternalEvent.Create", self.app)
+        self.assertIn("IExternalEventHandler", self.app)
+        self.assertIn("待真机验证", self.app)
+
+    def test_listener_start_failure_is_diagnosed(self):
+        self.assertIn("catch (HttpListenerException ex)", self.api)
+        self.assertIn("DescribeListenerFailure", self.api)
+        self.assertIn("netsh http add urlacl", self.api)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

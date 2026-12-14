@@ -8,6 +8,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
+from src.IFCPipeline.geomspec import level_of, opening_within_wall
+
 MATERIALS: Dict[str, Dict[str, Any]] = {
     "AAC-A5.0": {"kind": "block", "mod": 50, "density": 500},
     "AAC-A3.5": {"kind": "block", "mod": 50, "density": 400},
@@ -146,6 +148,7 @@ def validate_model(model: Dict[str, Any]) -> List[Dict[str, Any]]:
                 )
 
     walls = [e for e in model.get("elements", []) if e.get("type") == "wall"]
+    levels = model.get("levels") or {}
     for w in walls:
         # 3 & 11. 材料白名单与墙厚模数
         mat = w.get("material")
@@ -163,16 +166,22 @@ def validate_model(model: Dict[str, Any]) -> List[Dict[str, Any]]:
                     "内部规则",
                 )
 
-        # 4, 5, 6, 7. 洞口边界、端距、重叠、门净宽
+        # 4, 5, 6, 7. 洞口边界（含竖向）、端距、重叠、门净宽
+        level_h = level_of(w, levels)[2]
         spans = sorted((o["dist"], o["dist"] + o["width"], o["mark"], o) for o in w.get("openings", []))
         for a, b, mk, o in spans:
-            if a < 0 or b > w["len"]:
+            # 越界判据与 geomspec.opening_within_wall 同一个函数：校验器报 blocker 的洞口，
+            # 几何侧必然也不扣体积（反之亦然），不会出现"一边扣减一边跳过"。
+            if not opening_within_wall(w["len"], level_h, o):
                 add(
-                    f"洞口 {mk}",
-                    [round(a), round(b)],
-                    [0, round(w["len"])],
+                    f"洞口 {mk} 越界",
+                    {"沿轴": [round(a), round(b)],
+                     "竖向": [round(o["sill"]), round(o["sill"] + o["height"])],
+                     "宽": o["width"], "高": o["height"]},
+                    {"沿轴": [0, round(w["len"])], "竖向": [0, round(level_h)],
+                     "宽": ">0", "高": ">0"},
                     "blocker",
-                    "超出宿主墙范围",
+                    "洞口超出宿主墙范围（沿轴或竖向越界，或宽/高非正）",
                     "几何",
                 )
             if o["type"] == "door" and o["width"] < DOOR_MIN:

@@ -50,9 +50,43 @@ namespace AiRevitAddin.Api
         {
             _cts = new CancellationTokenSource();
             // 严格仅监听 127.0.0.1，拒绝 0.0.0.0 暴露局域网
-            _listener.Prefixes.Add($"http://127.0.0.1:{_httpPort}/");
-            _listener.Start();
+            string prefix = $"http://127.0.0.1:{_httpPort}/";
+            _listener.Prefixes.Add(prefix);
+            try
+            {
+                _listener.Start();
+            }
+            catch (HttpListenerException ex)
+            {
+                // 启动失败最常见的是 URL ACL 未授权 / 端口被占：给可执行的诊断，而不是一句 Win32 错误码。
+                throw new InvalidOperationException(DescribeListenerFailure(prefix, ex), ex);
+            }
             _ = AcceptLoopAsync(_cts.Token);
+        }
+
+        /// <summary>HttpListener 启动失败的诊断（URL ACL / 端口占用 / 权限）。</summary>
+        private string DescribeListenerFailure(string prefix, HttpListenerException ex)
+        {
+            string user = Environment.UserDomainName + "\\" + Environment.UserName;
+            string hint;
+            switch (ex.ErrorCode)
+            {
+                case 5:    // ERROR_ACCESS_DENIED：URL ACL 未授权
+                case 10013: // WSAEACCES
+                    hint = "当前用户没有该 URL 的监听权限。以管理员执行一次：netsh http add urlacl url="
+                           + prefix + " user=" + user;
+                    break;
+                case 32:   // ERROR_SHARING_VIOLATION
+                case 183:  // ERROR_ALREADY_EXISTS
+                    hint = "端口已被占用（另一个 Revit/进程在监听）。关闭占用者或改用其他 httpPort。";
+                    break;
+                default:
+                    hint = "检查 URL ACL（netsh http show urlacl）与端口占用（netstat -ano | findstr :"
+                           + _httpPort + "）。";
+                    break;
+            }
+            return "BridgeServer 无法监听 " + prefix + "（Win32 错误码 " + ex.ErrorCode + "：" + ex.Message
+                   + "）。" + hint;
         }
 
         private async Task AcceptLoopAsync(CancellationToken ct)
@@ -266,12 +300,14 @@ namespace AiRevitAddin.Api
                 var tracker = new BatchTaskTracker { TaskId = taskId, Total = req.Items.Count, Status = "queued" };
                 _activeTasks[taskId] = tracker;
 
+                // batchSize 钳制到 [1, 200]：0/负数会让执行器的分片循环永不前进，巨值等于"一次事务吃掉全部 items"。
+                int batchSize = BatchedTaskExecutor.ClampBatchSize(req.BatchSize);
                 _ = Task.Run(async () =>
                 {
                     tracker.Status = "running";
                     var exec = new BatchedTaskExecutor(_scheduler, _wsHub, _historyDb)
                     {
-                        BatchSize = req.BatchSize ?? 20
+                        BatchSize = batchSize
                     };
                     exec.OnProgressChanged += (done, tot) => { tracker.Completed = done; tracker.Total = tot; };
 
@@ -304,7 +340,7 @@ namespace AiRevitAddin.Api
                     tracker.Errors = res.Errors;
                 }, ct);
 
-                await WriteJsonAsync(ctx.Response, 202, new { task_id = taskId, status = "queued" }).ConfigureAwait(false);
+                await WriteJsonAsync(ctx.Response, 202, new { task_id = taskId, status = "queued", batch_size = batchSize }).ConfigureAwait(false);
                 return;
             }
 

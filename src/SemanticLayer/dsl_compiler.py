@@ -33,6 +33,13 @@ ALLOWED_DSL_FUNCS = frozenset(
 
 SAFE_BUILTINS = frozenset({"range", "len", "min", "max", "abs", "round", "int", "float"})
 
+#: 资源上限（静态可判的部分）。静态白名单挡不住的耗尽型脚本（幂运算、巨型分配）
+#: 由 src/SemanticLayer/sandbox.py 的子进程超时兜底，两层合起来才敢让 MCP 直接吃外部脚本。
+MAX_SCRIPT_BYTES = 64 * 1024   # 脚本源码上限（UTF-8 字节）
+MAX_AST_NODES = 3000           # AST 节点上限：挡住"超长表达式"这类解析/求值炸弹
+MAX_LOOP_ITERATIONS = 1000     # for range(n) 的 n 上限；while 与非常量 range 一律拒绝
+MAX_ELEMENTS = 500             # 构件 + 洞口总数上限
+
 SYSTEMS: Dict[str, Dict[str, Any]] = {
     "SF": {"kind": "air", "name": "送风", "priority": 3},
     "EF": {"kind": "air", "name": "排风", "priority": 3},
@@ -57,13 +64,47 @@ _BUILTIN_MAP: Dict[str, Any] = {
 }
 
 
+def _const_int(node: ast.AST) -> Optional[int]:
+    """字面量整数（含 -1 这种一元负号），不是字面量就返回 None。"""
+    if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+        return int(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        inner = _const_int(node.operand)
+        if inner is None:
+            return None
+        return inner if isinstance(node.op, ast.UAdd) else -inner
+    return None
+
+
+def _bounded_range_len(node: ast.AST) -> Optional[int]:
+    """range(...) 且参数全是字面量整数时返回迭代次数，否则 None（=无界）。"""
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "range"):
+        return None
+    if node.keywords or len(node.args) > 3:
+        return None
+    args = [_const_int(a) for a in node.args]
+    if any(a is None for a in args):
+        return None
+    try:
+        return len(range(*args))  # type: ignore[arg-type]
+    except ValueError:
+        return None
+
+
 def static_check(src: str) -> List[str]:
     """Validate DSL source against an AST whitelist before any execution."""
     errs: List[str] = []
+    size = len(src.encode("utf-8"))
+    if size > MAX_SCRIPT_BYTES:
+        return [f"脚本长度 {size} 字节超过上限 {MAX_SCRIPT_BYTES}"]
     try:
         tree = ast.parse(src)
     except SyntaxError as exc:
         return [f"语法错误: {exc}"]
+
+    node_count = sum(1 for _ in ast.walk(tree))
+    if node_count > MAX_AST_NODES:
+        errs.append(f"AST 节点数 {node_count} 超过上限 {MAX_AST_NODES}")
 
     allowed_calls = ALLOWED_DSL_FUNCS | SAFE_BUILTINS
     for node in ast.walk(tree):
@@ -73,6 +114,15 @@ def static_check(src: str) -> List[str]:
             errs.append(f"禁止双下划线标识符: {node.id}")
         elif isinstance(node, ast.Attribute):
             errs.append(f"禁止属性访问: .{node.attr}")
+        elif isinstance(node, ast.While):
+            errs.append("禁止 while 循环（无界迭代）")
+        elif isinstance(node, (ast.For, ast.comprehension)):
+            # for 与推导式里的 for 是同一种迭代：只放行 range(字面量) 且次数有上限。
+            n = _bounded_range_len(node.iter)
+            if n is None:
+                errs.append("禁止无界 for：只允许 range(字面量整数) 且不得带关键字参数")
+            elif n > MAX_LOOP_ITERATIONS:
+                errs.append(f"for 迭代次数 {n} 超过上限 {MAX_LOOP_ITERATIONS}")
         elif isinstance(node, ast.Call):
             if not isinstance(node.func, ast.Name):
                 errs.append("禁止非直接函数调用 (如 obj.method() 或 lambda())")
@@ -131,6 +181,12 @@ class Dsl:
                 return e
         raise DslError(f"找不到宿主构件: {m}")
 
+    def _guard_size(self) -> None:
+        """构件 + 洞口总数上限：脚本大小管得住源码长度，管不住"循环里建一栋楼"。"""
+        total = len(self.els) + sum(len(e.get("openings", [])) for e in self.els)
+        if total >= MAX_ELEMENTS:
+            raise DslError(f"构件/洞口总数 {total + 1} 超过上限 {MAX_ELEMENTS}")
+
     def wall(
         self,
         mark: str,
@@ -148,6 +204,7 @@ class Dsl:
             raise DslError(f"墙 {mark} 起止轴交点重合")
         if level is None and self.levels:
             level = next(iter(self.levels))
+        self._guard_size()
         self.els.append(
             {
                 "type": "wall",
@@ -178,6 +235,7 @@ class Dsl:
         w = self._mark(host)
         if w["type"] != "wall":
             raise DslError(f"{host} 不是墙，不能挂载洞口")
+        self._guard_size()
         w["openings"].append(
             {
                 "mark": mark,
@@ -218,6 +276,7 @@ class Dsl:
     def slab(self, mark: str, level: str, thickness: float, material: str) -> str:
         if self.levels and level not in self.levels:
             raise DslError(f"楼板 {mark} 引用了未定义楼层: {level}")
+        self._guard_size()
         self.els.append(
             {
                 "type": "slab",
@@ -279,6 +338,7 @@ class Dsl:
                     f"{mark}: 标高差 {abs(a_f[2] - b_f[2]):.1f}mm 与 坡度×长度 "
                     f"{slope * length:.1f}mm 不符 (允许 ±5mm)"
                 )
+        self._guard_size()
         self.els.append(
             {
                 "type": typ,

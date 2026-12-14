@@ -52,7 +52,7 @@ tests/unit/           Python（unittest）+ C#（xunit）两侧测试
 python3 -m unittest discover -s tests/unit -v       # 语义层 + 契约 + IFC + 工具
 python3 tools/mock_bridge/selftest.py               # 契约验收（不需要 Revit）
 python3 src/IFCPipeline/run_stage2.py               # DSL -> IFC -> shapes -> clash 全链
-python3 tools/probes/sandbox_probes.py              # 沙盒对抗探针
+python3 tools/probes/sandbox_probes.py --with-resource   # 沙盒对抗探针（含资源耗尽类，子进程 + 超时）
 python3 tools/bench/bench.py                        # DSL 生成基准（rules 后端）
 python3 -m src.Mesh3D.run_mesh3d                     # AI 产物 -> OBJ/PLY/STL/glTF/GLB + 3D 查看页
 python3 -m src.Print3D.run_print3d                  # AI 产物 -> 3D 打印包（3MF+STL+图纸+校核）
@@ -68,6 +68,12 @@ python3 tools/acceptance/run_acceptance.py          # 工程验收汇总（仓�
 后者在 `run_acceptance.py` 的 JSON 里一律标 `NOT_VERIFIED`，不会冒充通过。
 `tools/acceptance/README.md` 记录逐项判据与证据格式。
 
+**交付包里的渲染与无头 C# 两项是环境相关证据**（要 Blender / 要 Windows + dotnet）：
+`tools/delivery/build_package.py` 只在证据属于"本次实跑或当前 commit"时才给 PASS
+（证据自带 `source_commit` 且等于 HEAD、文件在本次构建开始后写出、或 `out/evidence_manifest.json`
+显式声明）；历史证据标 `STALE`，没有证据标 `NOT_VERIFIED`。
+**没有 Blender / 没有 dotnet 时看到 `STALE` 或 `NOT_VERIFIED` 是正确状态**，不是缺陷。
+
 阶段一试运行：`pwsh -File tools/verify_revit/Verify-RevitBridge.ps1`（真机），
 或先 `python3 tools/mock_bridge/server.py --port 9877` 再 `-Port 9877 -Token <打印的 token>`。
 说明与判据见 `tools/verify_revit/CHECKLIST.md` 与 `docs/VERIFY-KIT.md`。
@@ -81,7 +87,7 @@ python3 tools/acceptance/run_acceptance.py          # 工程验收汇总（仓�
 | `IFCPipeline` | Python + `ifcopenshell` 0.9.x | 跨平台 | **已实测通过**（写盘 + 内核重开 + 体积/包围盒对账） |
 | `ClashLab` | Python（纯几何） | 跨平台 | **已实测通过**（hard / clearance / touch 三类齐全） |
 | `McpServer` | Python + `mcp`（1.x 与 2.x 都兼容） | Claude Desktop / Cursor / Docker | 工具注册与客户端路径已测；**未连真机 Revit** |
-| `BridgeServer` | `net48` (Revit 2022–2024) / `net8.0-windows` (2025–2026) | Autodesk Revit 2022–2026 | **未编译、未实机验证**（本机无 .NET SDK / 无 RevitAPI.dll） |
+| `BridgeServer` | `net48` (Revit 2022–2024) / `net8.0-windows` (2025–2026) | Autodesk Revit 2022–2026 | **未编译、未实机验证**（本机无 .NET SDK / 无 RevitAPI.dll）；batchSize 钳制、Idling→ExternalEvent 取 UIApplication、HttpListener 启动诊断均为**未编译验证**，待真机确认 |
 
 ## 单位与计划指纹（两处必须一致的地方）
 
@@ -89,6 +95,10 @@ python3 tools/acceptance/run_acceptance.py          # 工程验收汇总（仓�
   判据从 `/meta` 与响应的 `units` 块读出，不由脚本自行假设 → `docs/UNIT-CONTRACT.md`。
 - **plan_hash**：两阶段门禁的凭据，改为显式规范化 **PBH2** 并配跨语言黄金向量 →
   `docs/PLAN-HASH-CONTRACT.md`、`contracts/plan_hash_golden.json`。
+  全仓只有这一种计划哈希：`compile_to_revit_plan` 直接复用 `src/Contract/planhash.py` 对
+  `openings` 求值（旧的"对整份 plan 做 sha256"已删除），所以离线算出的计划可以原样交给
+  `/place_openings/execute`；`wallId=0` 的未映射洞口会被显式标为 `unmapped_openings`
+  并把计划标成不可执行（`executable=false`）。
 
 ## AI 产物 → 3D 与 3D 打印
 

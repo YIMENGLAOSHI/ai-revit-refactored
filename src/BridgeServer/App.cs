@@ -13,27 +13,77 @@ namespace AiRevitAddin
     {
         public static BridgeServer ServerInstance { get; private set; }
 
+        /// <summary>启动失败时的诊断文本（同时写入 startup_error.log）；null 表示已正常启动。</summary>
+        public static string StartupError { get; private set; }
+
+        // ExternalEvent 必须保活：被 GC 后 Raise() 不会触发 Execute。
+        private static ExternalEvent _startEvent;
+        private static int _startRequested;
+
         public Result OnStartup(UIControlledApplication application)
         {
             string token = LoadOrCreateToken();
-            // UIApplication 将在首次 Idling/命令触发时绑定，或通过 ControlledApplication 回调获取
-            application.Idling += (sender, args) =>
-            {
-                if (ServerInstance == null && sender is UIApplication uiApp)
-                {
-                    ServerInstance = new BridgeServer(uiApp, token, httpPort: 9876);
-                    ServerInstance.Start();
-                }
-            };
+            // UIApplication 的获取不依赖 Idling 的 sender：UIControlledApplication.Idling 的
+            // sender 类型在 Revit API 文档里没有承诺（社区惯例是 UIApplication，但未写入契约）。
+            // IExternalEventHandler.Execute(UIApplication app) 的入参则是文档保证的，
+            // 所以 Idling 只负责 Raise 一次，真正的启动在 ExternalEvent 回调里做。
+            // 待真机验证：本环境无 RevitAPI.dll / 无 Windows，未编译、未实机加载。
+            _startEvent = ExternalEvent.Create(new BridgeStarter(token));
+            application.Idling += OnIdling;
             return Result.Succeeded;
+        }
+
+        private static void OnIdling(object sender, IdlingEventArgs args)
+        {
+            if (ServerInstance != null || _startRequested != 0) return;
+            _startRequested = 1;
+            _startEvent.Raise();
         }
 
         public Result OnShutdown(UIControlledApplication application)
         {
             ServerInstance?.Dispose();
             ServerInstance = null;
+            _startEvent = null;
             return Result.Succeeded;
         }
+
+        private sealed class BridgeStarter : IExternalEventHandler
+        {
+            private readonly string _token;
+            public BridgeStarter(string token) => _token = token;
+
+            public void Execute(UIApplication app)
+            {
+                if (ServerInstance != null) return;
+                try
+                {
+                    ServerInstance = new BridgeServer(app, _token, httpPort: 9876);
+                    ServerInstance.Start();
+                    StartupError = null;
+                }
+                catch (Exception ex)
+                {
+                    // ExternalEvent 回调里抛异常只会变成一条 Revit 报错弹窗，定位不到现场：
+                    // 把诊断（含 URL ACL / 端口占用的处理办法）落到 token 旁边的日志里。
+                    StartupError = ex.Message;
+                    ServerInstance = null;
+                    try
+                    {
+                        File.AppendAllText(
+                            Path.Combine(TokenDir(), "startup_error.log"),
+                            DateTime.Now.ToString("s") + " " + ex + Environment.NewLine);
+                    }
+                    catch { }
+                }
+            }
+
+            public string GetName() => "AI Revit BridgeServer Starter";
+        }
+
+        private static string TokenDir() =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                         "AiRevitAddin");
 
         private static string LoadOrCreateToken()
         {
@@ -41,9 +91,7 @@ namespace AiRevitAddin
             if (!string.IsNullOrWhiteSpace(envToken))
                 return envToken.Trim();
 
-            var dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "AiRevitAddin");
+            var dir = TokenDir();
             Directory.CreateDirectory(dir);
             var tokenPath = Path.Combine(dir, "token.txt");
             if (File.Exists(tokenPath))
