@@ -40,11 +40,15 @@ jobs:
           python -m pip install ifcopenshell || echo "ifcopenshell 不可用 -> IFC 用例自动 skip"
       - name: unit tests
         run: python -m unittest discover -s tests/unit -v
+      - name: 测试不得污染工作树
+        # 单测只允许往临时目录写：跑完 tracked 文件必须逐字节不变（曾因 run_fabrication
+        # 默认 --outdir 写回 examples/fabrication 而把入库证据改脏）。
+        run: git diff --exit-code
       - name: stage-2 pipeline (needs ifcopenshell)
         continue-on-error: true
         run: python src/IFCPipeline/run_stage2.py
-      - name: sandbox probes
-        run: python tools/probes/sandbox_probes.py
+      - name: sandbox probes (含资源耗尽类，子进程 + 超时)
+        run: python tools/probes/sandbox_probes.py --with-resource
       - name: bench grader self-test
         run: python tools/bench/bench.py --selftest
       - name: AI 产物 -> 3D（Mesh3D）
@@ -102,7 +106,9 @@ jobs:
         shell: pwsh
         run: |
           dotnet build stub/RevitAPIUI/RevitAPIUI.csproj -c Release -o stub/bin
-          dotnet test tests/AiRevitAddin.Tests.csproj -c Release -f net8.0-windows -p:RevitApiPath=stub/bin
+          # RevitApiPath 必须是绝对路径：AiRevitAddin.csproj 的 HintPath 是 $(RevitApiPath)\RevitAPI.dll，
+          # MSBuild 按项目目录（src/BridgeServer）解析相对路径，传 stub/bin 会找不到桩程序集（MSB3245 + CS0246）。
+          dotnet test tests/AiRevitAddin.Tests.csproj -c Release -f net8.0-windows -p:RevitApiPath="${{ github.workspace }}\stub\bin"
       - name: locate RevitAPI
         id: revit
         shell: pwsh

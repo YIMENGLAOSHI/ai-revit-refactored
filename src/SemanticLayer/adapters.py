@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
+
+from src.Contract.planhash import plan_hash
 
 
 @dataclass
@@ -85,6 +85,10 @@ def compile_to_revit_plan(model: Dict[str, Any], wall_id_map: Dict[str, int] | N
 
     Inspired by Sam-AEC/aec-model-bridge's two-phase approval gate:
     dry_run returns this plan and plan_hash; execution requires the exact matching hash.
+
+    plan_hash 只有一种算法：PBH2（src/Contract/planhash.py，与 C# PlanHash.Compute 逐字节同规范），
+    且只对 openings 求值 —— 这正是 /place_openings/plan 会回给客户端的那个 hash，
+    因此本计划的 openings 可以原样 POST 给 /place_openings/execute 通过两阶段门禁。
     """
     wall_id_map = wall_id_map or {}
     walls_payload: List[Dict[str, Any]] = []
@@ -117,12 +121,16 @@ def compile_to_revit_plan(model: Dict[str, Any], wall_id_map: Dict[str, int] | N
                 }
             )
 
-    plan = {
+    # wallId=0 表示没拿到 Revit 侧的真实 ElementId：这样的 items 到了 /place_openings/execute
+    # 只会逐条报"宿主墙不存在"。这里显式标出来并把计划标成不可执行，调用方必须补 wall_id_map。
+    unmapped = [op["mark"] for op in openings_payload if op["wallId"] == 0]
+
+    return {
         "project": model.get("meta", {}).get("name", "untitled"),
         "walls": walls_payload,
         "openings": openings_payload,
         "counts": {"walls": len(walls_payload), "openings": len(openings_payload)},
+        "plan_hash": plan_hash(openings_payload),
+        "executable": not unmapped,
+        "unmapped_openings": unmapped,
     }
-    plan_bytes = json.dumps(plan, sort_keys=True, ensure_ascii=False).encode("utf-8")
-    plan["plan_hash"] = hashlib.sha256(plan_bytes).hexdigest()[:16]
-    return plan

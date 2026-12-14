@@ -29,8 +29,29 @@ namespace AiRevitAddin.Core
         private readonly string _checkpointDir;
         private readonly object _checkpointLock = new object();
 
-        public int BatchSize { get; set; } = 20;
+        public int BatchSize { get; set; } = DefaultBatchSize;
         public event Action<int, int> OnProgressChanged;
+
+        public const int MinBatchSize = 1;
+        public const int MaxBatchSize = 200;
+        public const int DefaultBatchSize = 20;
+
+        /// <summary>API 层入参钳制：null 用默认值，越界一律夹到 [1, 200]。</summary>
+        public static int ClampBatchSize(int? requested)
+        {
+            int v = requested ?? DefaultBatchSize;
+            if (v < MinBatchSize) return MinBatchSize;
+            if (v > MaxBatchSize) return MaxBatchSize;
+            return v;
+        }
+
+        /// <summary>执行器自保：BatchSize &lt;= 0 会让 offset += BatchSize 永不前进（死循环），必须拒绝。</summary>
+        public static void EnsureBatchSize(int batchSize)
+        {
+            if (batchSize < MinBatchSize)
+                throw new ArgumentOutOfRangeException(nameof(batchSize), batchSize,
+                    "BatchSize 必须 >= " + MinBatchSize + "：否则分片循环永不前进");
+        }
 
         public BatchedTaskExecutor(
             RevitTaskScheduler scheduler,
@@ -54,6 +75,8 @@ namespace AiRevitAddin.Core
             Func<UIApplication, List<TItem>, int, CancellationToken, (List<int> okIndices, List<string> errors)> sliceActionOnUiThread,
             CancellationToken ct = default)
         {
+            EnsureBatchSize(BatchSize);
+
             var startTime = DateTime.UtcNow;
             var result = new BatchResult
             {

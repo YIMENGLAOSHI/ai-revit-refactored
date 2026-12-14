@@ -48,6 +48,22 @@ from src.Contract.planhash import is_plan_hash, plan_hash  # noqa: E402
 FT_TO_M = 0.3048  # 与 UnitUtils 一致的定义常量
 MAX_LIMIT = 200
 DEFAULT_LIMIT = 50
+# 与 C# BatchedTaskExecutor 的 Min/Max/DefaultBatchSize 同值（src/BridgeServer/Core/BatchedTaskExecutor.cs）
+MIN_BATCH_SIZE = 1
+MAX_BATCH_SIZE = 200
+DEFAULT_BATCH_SIZE = 20
+
+
+def clamp_batch_size(value: Any) -> int:
+    """镜像 C# BatchedTaskExecutor.ClampBatchSize：缺失/非法用默认值，越界夹到 [1, 200]。
+
+    batchSize=0 在真机上是死循环（offset += 0 永不前进），所以 API 层必须钳制而不是"照单全收"。
+    """
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_BATCH_SIZE
+    return min(MAX_BATCH_SIZE, max(MIN_BATCH_SIZE, v))
 
 
 # --------------------------------------------------------------------------- 假模型
@@ -311,15 +327,16 @@ class MockBridge:
             if not is_plan_hash(given):
                 return 400, {"error": "planHash 形态非法（需 16 位小写十六进制）"}
             task_id = str(req.get("taskId") or secrets.token_hex(8))
+            batch_size = clamp_batch_size(req.get("batchSize"))
             tracker = {
                 "taskId": task_id, "status": "queued", "completed": 0, "total": len(items),
-                "errors": [], "startedAt": time.time(), "batchSize": int(req.get("batchSize") or 20),
+                "errors": [], "startedAt": time.time(), "batchSize": batch_size,
                 "items": items,
             }
             with self.lock:
                 self.model["tasks"][task_id] = tracker
             threading.Thread(target=self._run_task, args=(task_id,), daemon=True).start()
-            return 202, {"task_id": task_id, "status": "queued"}
+            return 202, {"task_id": task_id, "status": "queued", "batch_size": batch_size}
 
         if method == "GET" and path.startswith("/task/"):
             task_id = path[len("/task/"):]
@@ -345,7 +362,7 @@ class MockBridge:
         with self.lock:
             tracker = self.model["tasks"][task_id]
             tracker["status"] = "running"
-            items, size = tracker["items"], max(1, tracker["batchSize"])
+            items, size = tracker["items"], tracker["batchSize"]
         for start in range(0, len(items), size):
             for it in items[start:start + size]:
                 wid = int(it.get("wallId", it.get("WallId", 0)) or 0)

@@ -1,7 +1,8 @@
 {
   "schema": "ai-revit.delivery/1",
-  "generated_at": "2026-12-08T14:40:44+08:00",
-  "source_commit": "0cd5163",
+  "generated_at": "2026-12-15T01:11:15+08:00",
+  "source_commit": "06cc5a3",
+  "source_tree_clean": true,
   "project": "机电机房-示例",
   "total_files": 35,
   "groups": [
@@ -28,8 +29,8 @@
           "name": "manifest.json",
           "source": "examples/3d/mecha_room.manifest.json",
           "status": "OK",
-          "sha256": "2e2f8cc8f37ea0372bd1ae6e858bcdd6d437c67d841db9f0c4de0a616cf5ef3d",
-          "bytes": 17739
+          "sha256": "9fbcb39ff484fa6d90c07d46bff825f913efa5f65b1fa02a99c4628762449a5c",
+          "bytes": 16792
         }
       ]
     },
@@ -42,15 +43,15 @@
           "name": "平面图.dxf",
           "source": "examples/print/mecha_room_plan.dxf",
           "status": "OK",
-          "sha256": "6dd3dd9eb2184719d47d6dcf9144bd0e7a04072f245c1bfea23ee13f3a7b0dcd",
-          "bytes": 7016
+          "sha256": "05cafcec77e3addcb7fb7f92c4c8a504c367824b587f832de354b6934d6e92f1",
+          "bytes": 5548
         },
         {
           "name": "剖面图.dxf",
           "source": "examples/print/mecha_room_sections.dxf",
           "status": "OK",
-          "sha256": "fefafd049cb649995eb5334782df0cff37ef2a8b00e874e0b841c5d2ff0383f4",
-          "bytes": 5814
+          "sha256": "e2b85f6259e08582a78a23fefec831ee99d84b233a24a0f033470560d3f7d89c",
+          "bytes": 4568
         },
         {
           "name": "平面图.svg",
@@ -84,8 +85,8 @@
           "name": "boq.json",
           "source": "examples/boq/boq.json",
           "status": "OK",
-          "sha256": "cac446e64137991d183b1cecccb58616c929e07a03baf293fa160e5518259eda",
-          "bytes": 20947
+          "sha256": "fe58ee9344ed2e435e9ef7d4f775c37b641175f5f82dd1ea3f6b0e4dd4b0ba48",
+          "bytes": 20074
         },
         {
           "name": "工程量清单.csv",
@@ -112,8 +113,8 @@
           "name": "cutlist.json",
           "source": "examples/fabrication/cutlist.json",
           "status": "OK",
-          "sha256": "efdb951d2e00af4da0eab960452a7c3688a71345e8dc699a2b1cf49078a84e5c",
-          "bytes": 15225
+          "sha256": "4d1dcda7671a0bbd86f7c2702668c84252fc1e9e43d93f37b7eda633cddcb066",
+          "bytes": 14571
         },
         {
           "name": "下料清单.csv",
@@ -140,8 +141,8 @@
           "name": "print_plan.json",
           "source": "examples/print/mecha_room_print_plan.json",
           "status": "OK",
-          "sha256": "b2515dfdab2b5cab37d17f06b2d0e5975d36a5751ffac799b83c8334d7dca8e9",
-          "bytes": 220163
+          "sha256": "045bc01768a27e9047c5fb01cce5eee8c654045b02d148028a49f05a3b8ac98b",
+          "bytes": 207983
         },
         {
           "name": "全部件.3mf",
@@ -217,15 +218,15 @@
           "name": "render_evidence.json",
           "source": "examples/render/render_evidence.json",
           "status": "OK",
-          "sha256": "29f0c775e441d3171cb494d86d02f89150e0844c26e468d3f28766973f54a256",
-          "bytes": 6863
+          "sha256": "4d3719c5c2feec61218b06c2036b3b54a7474d69de10ff377efe48d0ff300971",
+          "bytes": 6616
         },
         {
           "name": "render_meta.json",
           "source": "examples/render/render_meta.json",
           "status": "OK",
-          "sha256": "bc93e5d947649876c9d9783a2ce8b568c568874ada57f753acb3c8a7da28d0c1",
-          "bytes": 371
+          "sha256": "ac9e100ccdb1b894b19914a0f09d7b4e3eadabc9edcb17f17f4e8e83031be7f6",
+          "bytes": 353
         }
       ]
     },
@@ -238,8 +239,8 @@
           "name": "HEADLESS-CI-RUN.log",
           "source": "docs/HEADLESS-CI-RUN.log",
           "status": "OK",
-          "sha256": "298e088273c6bc087daf9b4ccfbbd5a2fef98f1f3fbbf1a2d8fee10e07944e16",
-          "bytes": 645
+          "sha256": "127a66a70ba723d9aa9e22c646155a5e3154a5012a3a18da43e69f4ec94a7ccc",
+          "bytes": 626
         },
         {
           "name": "结果说明.md",
@@ -287,8 +288,8 @@
           "name": "cost_report.json",
           "source": "examples/print/mecha_room_cost_report.json",
           "status": "OK",
-          "sha256": "e4e04e11fa10954503d8c0f4cd055c0003847556a1e1429a7a6fb6323ea79742",
-          "bytes": 750
+          "sha256": "0d892ea006152b6074d8042d9195a957e253c24c864d34f9a950f02f83c9ea28",
+          "bytes": 719
         }
       ]
     },
@@ -301,8 +302,8 @@
           "name": "gate_approval.json",
           "source": "examples/print/mecha_room_gate.json",
           "status": "OK",
-          "sha256": "4b4576d1539c3cc81741b0edba1f8e2944b4ffb2d64f1b2862da72e0cabeebac",
-          "bytes": 274
+          "sha256": "6adb51c5c8cfc3d2863d07e2101831538753d293ac58e9e8c584863f47f66c6b",
+          "bytes": 264
         },
         {
           "name": "gate.py",
@@ -324,17 +325,31 @@
   "checks": {
     "工程量清单对账": "PASS",
     "加工清单体积守恒": "PASS",
-    "渲染视觉门禁": "PASS",
     "打印件可制造性": "PASS",
-    "无头C#验证": "PASS",
+    "渲染视觉门禁": "STALE",
+    "无头C#验证": "STALE",
     "IFC几何渲染": "OK",
     "成本报告": "OK",
     "发送安全门": "OK"
   },
+  "evidence": {
+    "渲染视觉门禁": {
+      "source": "examples/render/render_evidence.json",
+      "state": "STALE",
+      "reason": "证据早于本次构建，且未标注与当前 HEAD 一致的 source_commit",
+      "recorded_status": "PASS"
+    },
+    "无头C#验证": {
+      "source": "docs/HEADLESS-CI-RUN.log",
+      "state": "STALE",
+      "reason": "证据早于本次构建，且未标注与当前 HEAD 一致的 source_commit",
+      "recorded_status": "PASS"
+    }
+  },
   "not_verified": [
-    "Revit 实机加载端到端（C# 逻辑已用 Revit API 桩无头编译 + 单元测试全绿；真实几何/族创建仍需装 Revit 的机器确认一次）",
+    "Revit 实机加载端到端：本包不含实机证据；C# 是否已在当前 commit 无头编译通过，以 checks['无头C#验证'] 与 evidence 为准",
     "DXF 在真实 CAD 软件中打开（已做结构级读回）",
-    "真实浏览器 WebGL 交互（已用 Blender 无头渲染+视觉门禁覆盖构图/曝光/裁切）",
+    "真实浏览器 WebGL 交互（构图/曝光/裁切仅在渲染证据为 PASS 时才算被覆盖）",
     "造价（无单价库，不出造价数字）"
   ]
 }

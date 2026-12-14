@@ -30,10 +30,15 @@ def register_mesh_tools(mcp: Any) -> None:
             JSON：文件路径、构件/三角面统计、体积对账结果、blocker 情况。
             有 blocker 时不产出几何（与 Revit 两阶段护栏同一立场）。
         """
-        from src.IFCPipeline.s1_compile import build_model
         from src.Mesh3D import run_mesh3d, tessellate, writers  # noqa: F401
+        from src.SemanticLayer import DslError, sandbox
 
-        doc = build_model(script, source="<mcp>")
+        res = sandbox.build_doc_sandboxed(script, source="<mcp>")
+        if not res["ok"]:
+            if res["error"]["code"] == "dsl_error":
+                raise DslError(res["error"]["message"])
+            return json.dumps(res, ensure_ascii=False, indent=2)
+        doc = res["result"]
         if doc["counts"]["blockers"]:
             return json.dumps({
                 "ok": False, "reason": "语义模型有 blocker，未生成 3D",
@@ -85,13 +90,18 @@ def register_mesh_tools(mcp: Any) -> None:
         import tempfile
         from pathlib import Path as _P
 
-        from src.IFCPipeline.s1_compile import build_model
         from src.Print3D import pipeline
+        from src.SemanticLayer import DslError, sandbox
 
         outdir = _P(out_dir)
         if not outdir.is_absolute():
             outdir = REPO_ROOT / outdir
-        doc = build_model(script, source="<mcp-print>")
+        res = sandbox.build_doc_sandboxed(script, source="<mcp-print>")
+        if not res["ok"]:
+            if res["error"]["code"] == "dsl_error":
+                raise DslError(res["error"]["message"])
+            return json.dumps(res, ensure_ascii=False, indent=2)
+        doc = res["result"]
         if doc["counts"]["blockers"]:
             return json.dumps({"ok": False, "reason": "语义模型有 blocker",
                                "blockers": [i["item"] for i in doc["issues"]

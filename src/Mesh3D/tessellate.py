@@ -409,7 +409,9 @@ def build_scene(model: Dict[str, Any], segments: int = SEGMENTS_CIRCLE,
         raise ValueError("unit 只能是 m 或 mm")
     k = 1.0 if unit == "m" else 1000.0
     spec = geomspec.build_spec(model)
-    warnings: List[str] = []
+    # 越界洞口由 geomspec 统一拒绝（不进 cuts），这里把它的警告原样带进 scene；
+    # 网格分块与解析体积因此对越界洞口是同一个口径：都不扣减。
+    warnings: List[str] = list(spec.get("warnings", []))
     nodes: List[Dict[str, Any]] = []
     for w in spec["walls"]:
         nodes += _wall_nodes(w, warnings)
