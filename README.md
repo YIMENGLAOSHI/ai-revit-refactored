@@ -1,5 +1,10 @@
 # AI Revit Full Solution (v2 — Blender-Free Refactored Edition)
 
+
+> [!NOTE]
+> **📌 仓库状态** · 🟢 活跃 · `Python` · 最近推送 2026-12-12 · 21 次提交 · **工程枢纽与生态**
+> 🏠 [账户主页](https://github.com/yimeng2026) ｜ 🗂 [全目录 garden-index](https://github.com/yimeng2026/garden-index) ｜ 📜 [运营登记 garden-registry](https://github.com/yimeng2026/garden-registry)
+
 > **甲方交付包**：`DELIVERY/index.html` —— 双击即可打开的自包含交付首页，
 > 汇总项目模型、工程图纸、工程量清单、1:1 加工清单、3D 打印包与渲染证据。
 > 一条命令重新生成：`python tools/delivery/build_package.py --outdir DELIVERY`。
