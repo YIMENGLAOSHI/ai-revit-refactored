@@ -77,3 +77,14 @@ item_blob = "w" INT(WallId)
 
 任何一侧改动 `OpeningItem` 字段或格式化规则，都必须同时更新本文件与 golden 向量，
 否则两侧测试至少有一侧变红。这就是该契约存在的目的。
+
+## 7. 单源：全仓只有这一种计划哈希
+
+离线侧同样只用 PBH2：`src/SemanticLayer/adapters.py` 的 `compile_to_revit_plan()` 直接调用
+`src.Contract.planhash.plan_hash(openings)`，不再自带"对整份 plan 做 sha256"的私有算法
+（那种 hash 端侧无法复算，离线阶段算出的计划到 `/place_openings/execute` 必然 400）。
+因此 MCP 产出的 `revit_plan["openings"]` 可以原样 POST 给 plan/execute；
+`plan_hash` 必须等于 `plan_hash(openings)`，由 `tests/unit/test_plan_hash_contract.py` 锁定。
+
+`wallId=0` 的洞口（未映射到 Revit ElementId）不能执行：计划会列出 `unmapped_openings`
+并置 `executable=false`，MCP 工具 `compile_and_validate_dsl` 则直接报 blocker、不给可执行计划。

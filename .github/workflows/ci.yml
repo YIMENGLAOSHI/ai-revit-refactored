@@ -40,11 +40,15 @@ jobs:
           python -m pip install ifcopenshell || echo "ifcopenshell 不可用 -> IFC 用例自动 skip"
       - name: unit tests
         run: python -m unittest discover -s tests/unit -v
+      - name: 测试不得污染工作树
+        # 单测只允许往临时目录写：跑完 tracked 文件必须逐字节不变（曾因 run_fabrication
+        # 默认 --outdir 写回 examples/fabrication 而把入库证据改脏）。
+        run: git diff --exit-code
       - name: stage-2 pipeline (needs ifcopenshell)
         continue-on-error: true
         run: python src/IFCPipeline/run_stage2.py
-      - name: sandbox probes
-        run: python tools/probes/sandbox_probes.py
+      - name: sandbox probes (含资源耗尽类，子进程 + 超时)
+        run: python tools/probes/sandbox_probes.py --with-resource
       - name: bench grader self-test
         run: python tools/bench/bench.py --selftest
       - name: AI 产物 -> 3D（Mesh3D）

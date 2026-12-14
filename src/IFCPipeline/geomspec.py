@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 MM_TO_M = 0.001
 DEFAULT_LEVEL = {"elevation": 0.0, "height": 3000.0}
+#: 洞口越界判据的容差（mm）：与 tessellate._wall_nodes 的 EPS 同量级，避免浮点噪声制造假越界。
+BOUNDS_EPS = 1e-6
 
 
 def _unit(v: Sequence[float]) -> List[float]:
@@ -32,6 +34,21 @@ def level_of(el: Dict[str, Any], levels: Dict[str, Any]) -> Tuple[str, float, fl
     return name, float(info.get("elevation", 0.0)), float(info.get("height", 3000.0))
 
 
+def opening_within_wall(wall_length_mm: float, wall_height_mm: float,
+                        op: Dict[str, Any]) -> bool:
+    """洞口是否完整落在宿主墙内：沿轴 0..墙长、竖向 0..层高，且宽/高为正。
+
+    这是"能不能扣减"的唯一判据：validator 用它报 blocker，本模块用它决定是否扣体积，
+    所以不会出现"解析体积扣了、网格跳过了"的口径分裂（曾因此多扣 0.3 m³）。
+    越界洞口一律**拒绝**（不裁剪、不扣减），由上层按 blocker 处理。
+    """
+    dist, width = float(op["dist"]), float(op["width"])
+    sill, height = float(op["sill"]), float(op["height"])
+    return (width > 0.0 and height > 0.0
+            and dist >= -BOUNDS_EPS and dist + width <= wall_length_mm + BOUNDS_EPS
+            and sill >= -BOUNDS_EPS and sill + height <= wall_height_mm + BOUNDS_EPS)
+
+
 def walls(model: Dict[str, Any]) -> List[Dict[str, Any]]:
     levels = model.get("levels") or {}
     out: List[Dict[str, Any]] = []
@@ -50,9 +67,19 @@ def walls(model: Dict[str, Any]) -> List[Dict[str, Any]]:
         v = _unit(_cross([0.0, 0.0, 1.0], u))
         thickness = float(el["thickness"])
         cuts: List[Dict[str, Any]] = []
+        rejected: List[Dict[str, Any]] = []
         for op in el.get("openings", []):
             ow, oh = float(op["width"]), float(op["height"])
             d0 = float(op["dist"])
+            if not opening_within_wall(length, hgt, op):
+                # 越界洞口不进 cuts：to_ifc 的布尔差、s2 的 shapes、tessellate 的分块、
+                # 加工清单与图纸全部按 cuts 迭代，因此一处拒绝处处拒绝。
+                rejected.append({
+                    "mark": op["mark"], "wall": el["mark"], "type": op["type"],
+                    "family": op.get("family", ""),
+                    "dist_mm": d0, "sill_mm": float(op["sill"]), "width_mm": ow, "height_mm": oh,
+                })
+                continue
             cuts.append({
                 "mark": op["mark"], "type": op["type"], "family": op.get("family", ""),
                 "dist_mm": d0, "sill_mm": float(op["sill"]), "width_mm": ow, "height_mm": oh,
@@ -72,7 +99,7 @@ def walls(model: Dict[str, Any]) -> List[Dict[str, Any]]:
                                                   (start[1] + el["end"][1]) / 2.0,
                                                   elev + hgt / 2.0],
             "gross_volume_mm3": gross, "void_volume_mm3": void, "volume_mm3": gross - void,
-            "cuts": cuts,
+            "cuts": cuts, "rejected_cuts": rejected,
         })
     return out
 
@@ -245,12 +272,14 @@ def levels_map(model: Dict[str, Any]) -> Dict[str, Dict[str, float]]:
 def build_spec(model: Dict[str, Any]) -> Dict[str, Any]:
     """One deterministic geometry document consumed by s2 and to_ifc."""
     walls_, tubes_, rooms_, slabs_ = walls(model), tubes(model), rooms(model), slabs(model)
+    rejected = [c for w in walls_ for c in w["rejected_cuts"]]
     return {
         "units": "mm", "up_axis": "Z",
         "levels": levels_map(model),
         "counts": {"walls": len(walls_), "tubes": len(tubes_), "rooms": len(rooms_),
                    "slabs": len(slabs_),
-                   "openings": sum(len(w["cuts"]) for w in walls_)},
+                   "openings": sum(len(w["cuts"]) for w in walls_),
+                   "rejected_openings": len(rejected)},
         "walls": walls_, "tubes": tubes_, "rooms": rooms_, "slabs": slabs_,
         "bbox": bbox(model),
         "volume_mm3": {
@@ -260,4 +289,19 @@ def build_spec(model: Dict[str, Any]) -> Dict[str, Any]:
             "tubes": sum(t["volume_mm3"] for t in tubes_),
             "slabs": sum(s["volume_mm3"] for s in slabs_),
         },
+        # 越界洞口：纯几何入口（to_ifc / s2 / tessellate 直接吃 model）也能看到 blocker，
+        # 不必等 DSL 侧的 validator 先跑一遍。
+        "blockers": [{
+            "item": f"洞口 {c['mark']} 越界",
+            "measured": {"dist_mm": [c["dist_mm"], c["dist_mm"] + c["width_mm"]],
+                         "sill_mm": [c["sill_mm"], c["sill_mm"] + c["height_mm"]],
+                         "width_mm": c["width_mm"], "height_mm": c["height_mm"]},
+            "required": f"洞口完整落在墙 {c['wall']} 内（沿轴 0..墙长、竖向 0..层高，宽/高 > 0）",
+            "severity": "blocker",
+            "note": "越界洞口不参与几何扣减；网格与解析体积因此保持一致",
+            "code_ref": "几何",
+            "requires_human_decision": True,
+        } for c in rejected],
+        "warnings": [f"{c['wall']}/{c['mark']}: 洞口超出墙体范围，未从几何中扣除"
+                     for c in rejected],
     }

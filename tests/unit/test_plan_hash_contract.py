@@ -103,6 +103,64 @@ class TestCanonicalization(unittest.TestCase):
                 plan_hash([item(DistFromStart=bad)])
 
 
+_PLAN_DSL = """
+project("plan-hash", unit="mm")
+level("1F", elevation=0, height=3300)
+grid_axis("1", x=0)
+grid_axis("2", x=3600)
+grid_axis("A", y=0)
+grid_axis("B", y=3600)
+wall("W-01", ("1", "B"), ("2", "B"), 200, "AAC-A5.0")
+wall("W-02", ("1", "A"), ("2", "A"), 200, "AAC-A5.0")
+door("M-01", "W-02", dist=1200, width=900, height=2100, family="M0921")
+window("C-01", "W-01", dist=900, sill=900, width=1800, height=1500, family="C1515")
+emit()
+"""
+
+
+class TestSingleSourcePlanHash(unittest.TestCase):
+    """全仓只有一种计划哈希：PBH2(openings)。
+
+    compile_to_revit_plan 以前自己算 sha256(json.dumps(整份 plan))[:16]，
+    与 /place_openings/plan 回的 PBH2 互不相认，离线阶段算出的计划到 execute 一定 400。
+    """
+
+    def setUp(self):
+        from src.SemanticLayer import compile_dsl, compile_to_revit_plan
+
+        self.model = compile_dsl(_PLAN_DSL)
+        self.plan = compile_to_revit_plan(self.model, {"W-01": 101, "W-02": 102})
+
+    def test_plan_hash_is_pbh2_of_openings(self):
+        self.assertEqual(self.plan["plan_hash"], plan_hash(self.plan["openings"]))
+        self.assertTrue(planhash.is_plan_hash(self.plan["plan_hash"]))
+
+    def test_whole_plan_json_hash_is_not_used_anymore(self):
+        import hashlib
+
+        body = {k: v for k, v in self.plan.items() if k != "plan_hash"}
+        legacy = hashlib.sha256(
+            json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+        self.assertNotEqual(self.plan["plan_hash"], legacy)
+
+    def test_hash_is_insensitive_to_non_pbh2_fields(self):
+        from src.SemanticLayer import compile_to_revit_plan
+
+        other = compile_to_revit_plan(self.model, {"W-01": 101, "W-02": 102})
+        other["project"] = "改名不影响执行项"
+        self.assertEqual(other["plan_hash"], self.plan["plan_hash"])
+
+    def test_unmapped_openings_are_flagged_and_not_executable(self):
+        from src.SemanticLayer import compile_to_revit_plan
+
+        partial = compile_to_revit_plan(self.model, {"W-01": 101})
+        self.assertEqual(partial["unmapped_openings"], ["M-01"])
+        self.assertFalse(partial["executable"])
+        self.assertEqual(partial["plan_hash"], plan_hash(partial["openings"]))
+        self.assertTrue(self.plan["executable"])
+        self.assertEqual(self.plan["unmapped_openings"], [])
+
+
 class TestCSharpMirror(unittest.TestCase):
     """无 dotnet 时的防线：C# 侧字段顺序/前后缀若漂移，这里立刻红。"""
 

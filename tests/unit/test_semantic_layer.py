@@ -2,6 +2,8 @@
 
 import unittest
 
+from src.IFCPipeline import geomspec
+from src.Mesh3D import tessellate
 from src.SemanticLayer import (
     DslError,
     McpAdapter,
@@ -9,9 +11,11 @@ from src.SemanticLayer import (
     canonical_hash,
     compile_dsl,
     compile_to_revit_plan,
+    sandbox,
     static_check,
     validate_model,
 )
+from src.SemanticLayer import dsl_compiler as DC
 
 
 VALID_ROOM_DSL = """
@@ -32,6 +36,18 @@ window("C-01", host=wN, dist=900, sill=900, width=1800, height=1500, family="C15
 room("主卧", bounded_by=[wN, wS, wW, wE], min_area=9, window_floor_ratio_min=0.14)
 emit()
 """
+
+_SANDBOX_HEADER = ('project("probe", unit="mm")\nlevel("1F", elevation=0, height=3000)\n'
+                   'grid_axis("A", x=0)\ngrid_axis("B", x=3000)\ngrid_axis("1", y=0)\n')
+
+
+def _opening_dsl(**op) -> str:
+    """层高 3000 的单墙 + 一个窗；op 决定洞口参数。"""
+    return ('project("洞口", unit="mm")\nlevel("1F", elevation=0, height=3000)\n'
+            'grid_axis("1", x=0)\ngrid_axis("2", x=3000)\ngrid_axis("A", y=0)\n'
+            'wall("W-01", ("1", "A"), ("2", "A"), 200, "MU10-brick")\n'
+            'window("C-01", "W-01", family="C1015", {})\nemit()\n').format(
+                ", ".join(f"{k}={v}" for k, v in op.items()))
 
 
 class TestDslCompilerAndSecurity(unittest.TestCase):
@@ -121,6 +137,133 @@ emit()
         revit_norm = RevitAdapter().ingest(compile_dsl(VALID_ROOM_DSL))
         self.assertEqual(revit_norm.semantic_level, "bim")
         self.assertEqual(revit_norm.unit, "mm")
+
+
+class TestOpeningVerticalBounds(unittest.TestCase):
+    """洞口竖向校验与体积口径统一（层高 3000 / sill=3000 / height=1500 回归）。"""
+
+    def test_out_of_level_opening_is_blocker_and_deducts_nothing(self) -> None:
+        model = compile_dsl(_opening_dsl(dist=1000, sill=3000, width=1000, height=1500))
+        issues = validate_model(model)
+        blockers = [i for i in issues if i["severity"] == "blocker"]
+        self.assertEqual([i["item"] for i in blockers], ["洞口 C-01 越界"])
+        self.assertTrue(blockers[0]["requires_human_decision"])
+
+        spec = geomspec.build_spec(model)
+        wall = spec["walls"][0]
+        gross = 3000.0 * 200.0 * 3000.0  # 长×厚×层高
+        self.assertEqual(wall["cuts"], [])
+        self.assertEqual(wall["void_volume_mm3"], 0.0)
+        self.assertAlmostEqual(wall["volume_mm3"], gross)
+        self.assertEqual(spec["counts"]["rejected_openings"], 1)
+        self.assertEqual(len(spec["blockers"]), 1)
+        self.assertEqual(spec["blockers"][0]["severity"], "blocker")
+        self.assertEqual(len(spec["warnings"]), 1)
+        # 旧口径会把整块洞口（1000×1500×200 = 0.3 m³）从净体积里扣掉
+        self.assertAlmostEqual(wall["volume_mm3"] / 1e9, gross / 1e9)
+        self.assertNotAlmostEqual(wall["void_volume_mm3"] / 1e9, 0.3)
+
+        scene = tessellate.build_scene(model)
+        meshed = sum(n["volume_m3"] for n in scene["nodes"] if n["kind"] == "wall")
+        self.assertAlmostEqual(meshed, wall["volume_mm3"] / 1e9, delta=1e-9)
+        self.assertEqual([n["id"] for n in scene["nodes"] if n["kind"] == "window"], [],
+                         "越界洞口不应再作为门窗薄体出现在网格里")
+        self.assertEqual(len(scene["warnings"]), 1)
+
+    def test_s1_document_carries_the_blocker(self) -> None:
+        from src.IFCPipeline.s1_compile import build_model
+
+        doc = build_model(_opening_dsl(dist=1000, sill=3000, width=1000, height=1500))
+        self.assertEqual(doc["counts"]["blockers"], 1)
+        self.assertIsNone(doc["revit_plan"])
+        self.assertEqual(doc["opening_plan_hash"], "")
+
+    def test_validator_and_geometry_never_disagree(self) -> None:
+        """校验器报 blocker ⟺ geomspec 拒绝扣减 ⟺ 网格不出洞口；三个口径不许各走各的。"""
+        cases = [
+            dict(dist=1000, sill=900, width=1000, height=1500),   # 正常
+            dict(dist=1000, sill=3000, width=1000, height=1500),  # sill+height > 层高
+            dict(dist=1000, sill=1800, width=1000, height=1500),  # sill+height = 3300 > 3000
+            dict(dist=1000, sill=-100, width=1000, height=1500),  # sill < 0
+            dict(dist=1000, sill=900, width=0, height=1500),      # 宽非正
+            dict(dist=1000, sill=900, width=1000, height=0),      # 高非正
+            dict(dist=2500, sill=900, width=1000, height=1500),   # 沿轴越界
+        ]
+        for op in cases:
+            model = compile_dsl(_opening_dsl(**op))
+            blocked = any(i["severity"] == "blocker" and i["item"] == "洞口 C-01 越界"
+                          for i in validate_model(model))
+            spec = geomspec.build_spec(model)
+            wall = spec["walls"][0]
+            deducted = bool(wall["cuts"])
+            scene = tessellate.build_scene(model)
+            meshed = sum(n["volume_m3"] for n in scene["nodes"] if n["kind"] == "wall")
+            has_opening_node = any(n["kind"] == "window" for n in scene["nodes"])
+            self.assertEqual(blocked, not deducted, op)
+            self.assertEqual(has_opening_node, deducted, op)
+            self.assertAlmostEqual(meshed, wall["volume_mm3"] / 1e9, delta=1e-9, msg=str(op))
+            if blocked:
+                self.assertEqual(wall["void_volume_mm3"], 0.0, op)
+
+
+class TestSandboxResourceLimits(unittest.TestCase):
+    """DSL 沙箱资源上限：脚本大小 / AST 规模 / 循环 / 元素数量 + 子进程超时兜底。"""
+
+    def test_script_size_limit(self) -> None:
+        big = 'project("x", unit="mm")\n' + "#" * (DC.MAX_SCRIPT_BYTES + 1) + "\nemit()"
+        self.assertTrue(any("脚本长度" in e for e in static_check(big)))
+        with self.assertRaises(DslError):
+            compile_dsl(big)
+
+    def test_ast_node_limit(self) -> None:
+        src = _SANDBOX_HEADER + "x = " + "+".join("1" for _ in range(DC.MAX_AST_NODES)) + "\nemit()"
+        self.assertTrue(any("AST 节点数" in e for e in static_check(src)))
+        with self.assertRaises(DslError):
+            compile_dsl(src)
+
+    def test_while_and_unbounded_for_are_rejected(self) -> None:
+        for src in (
+            _SANDBOX_HEADER + "while True:\n    x = 1\nemit()",
+            _SANDBOX_HEADER + "xs = [1, 2]\nfor i in xs:\n    x = i\nemit()",
+            _SANDBOX_HEADER + "n = 3\nfor i in range(n):\n    x = i\nemit()",
+            _SANDBOX_HEADER + "for i in range(100000):\n    x = i\nemit()",
+            _SANDBOX_HEADER + "xs = [x for x in range(100000)]\nemit()",
+        ):
+            self.assertTrue(static_check(src), f"应被静态上限拦下: {src[-60:]!r}")
+            with self.assertRaises(DslError):
+                compile_dsl(src)
+
+    def test_bounded_for_is_still_allowed(self) -> None:
+        model = compile_dsl(_SANDBOX_HEADER + 'for i in range(3):\n'
+                            '    grid_axis(f"X{i}", x=i * 300)\nemit()')
+        self.assertEqual(sorted(model["axes"]), ["1", "A", "B", "X0", "X1", "X2"])
+
+    def test_element_count_limit(self) -> None:
+        src = (_SANDBOX_HEADER + f'for i in range({DC.MAX_ELEMENTS + 10}):\n'
+               '    wall(f"W{i}", ("A", "1"), ("B", "1"), 200, "C30")\nemit()')
+        with self.assertRaises(DslError) as ctx:
+            compile_dsl(src)
+        self.assertIn("上限", str(ctx.exception))
+
+    def test_sandbox_timeout_returns_structured_error(self) -> None:
+        import time
+
+        hog = (_SANDBOX_HEADER + "for i in range(100):\n    x = 7 ** 5000000\nemit()")
+        t0 = time.time()
+        res = sandbox.compile_model_sandboxed(hog, timeout_s=1.0)
+        self.assertLess(time.time() - t0, 8.0, "超时必须返回而不是挂死")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["error"]["code"], "timeout")
+        self.assertEqual(res["error"]["timeout_s"], 1.0)
+
+    def test_sandbox_passes_results_and_dsl_errors_through(self) -> None:
+        ok = sandbox.compile_model_sandboxed(VALID_ROOM_DSL)
+        self.assertTrue(ok["ok"])
+        self.assertEqual(len(ok["result"]["elements"]), 4)
+        bad = sandbox.compile_model_sandboxed("import os\nemit()")
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["error"]["code"], "dsl_error")
+        self.assertIn("import", bad["error"]["message"])
 
 
 if __name__ == "__main__":

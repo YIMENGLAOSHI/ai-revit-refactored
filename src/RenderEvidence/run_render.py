@@ -43,11 +43,28 @@ def find_blender(explicit: str | None = None) -> str | None:
     return None
 
 
+def _git(*args: str) -> str:
+    try:
+        return subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True,
+                              timeout=20).stdout.strip()
+    except Exception:
+        return ""
+
+
+def source_stamp() -> Dict[str, Any]:
+    """证据绑定的源码版本：交付包据此判断这份渲染证据是不是"当前 commit 的那一次"。"""
+    return {
+        "source_commit": _git("rev-parse", "HEAD") or "unknown",
+        "source_tree_clean": _git("status", "--porcelain", "--untracked-files=no") == "",
+    }
+
+
 def run(scene: Path, outdir: Path, blender: str | None) -> Dict[str, Any]:
     report: Dict[str, Any] = {
         "status": "NOT_VERIFIED",
         "scene": str(scene),
         "outdir": str(outdir),
+        **source_stamp(),
     }
     outdir.mkdir(parents=True, exist_ok=True)
     if not scene.exists():
