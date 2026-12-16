@@ -98,13 +98,14 @@ class IfcBuilder:
         return self._e("IfcDirection", DirectionRatios=[float(x) for x in xyz])
 
     def _plc(self, loc: Sequence[float], axis: Optional[Sequence[float]] = None,
-             ref: Optional[Sequence[float]] = None, rel_to=None):
-        place = self._e("IfcAxis2Placement3D", Location=self._origin(loc),
+             ref: Optional[Sequence[float]] = None):
+        """返回裸 IfcAxis2Placement3D（供 RelativePlacement / WorldCoordinateSystem 使用）。
+        上层调用方如需 IfcLocalPlacement，自行包一层：
+            self._e("IfcLocalPlacement", PlacementRelTo=..., RelativePlacement=self._plc(...))
+        """
+        return self._e("IfcAxis2Placement3D", Location=self._origin(loc),
                         **({"Axis": self._dir(axis)} if axis else {}),
                         **({"RefDirection": self._dir(ref)} if ref else {}))
-        if rel_to is None:
-            return place
-        return self._e("IfcLocalPlacement", PlacementRelTo=rel_to, RelativePlacement=place)
 
     def _units(self):
         si = lambda ut, nm: self._e("IfcSIUnit", UnitType=ut, Name=nm)
@@ -114,12 +115,16 @@ class IfcBuilder:
 
     def build_hierarchy(self) -> None:
         f = self.f
-        proj_plc = self._plc([0.0, 0.0, 0.0])
+        # 顶层 IfcLocalPlacement：PlacementRelTo=None，RelativePlacement 是世界原点。
+        # 后续所有构件的 PlacementRelTo 必须指向 IfcObjectPlacement（即 IfcLocalPlacement），
+        # 不能直接指向 IfcAxis2Placement3D（这曾导致 ifcopenshell.validate 报 schema 错误）。
+        proj_plc = self._e("IfcLocalPlacement", PlacementRelTo=None,
+                           RelativePlacement=self._plc([0.0, 0.0, 0.0]))
         # TrueNorth 必须满足 IfcGeometricRepresentationContext 的 North2D：
         # DirectionRatios 恰有 2 个分量（写 3 个分量会被 conformance-kit 判 FAIL）。
         ctx = self._e("IfcGeometricRepresentationContext", ContextType="Model",
                       CoordinateSpaceDimension=3, Precision=1e-05,
-                      WorldCoordinateSystem=proj_plc,
+                      WorldCoordinateSystem=proj_plc.RelativePlacement,
                       TrueNorth=self._dir([0.0, 1.0]))
         site_plc = self._e("IfcLocalPlacement", PlacementRelTo=proj_plc,
                            RelativePlacement=self._plc([0.0, 0.0, 0.0]))
