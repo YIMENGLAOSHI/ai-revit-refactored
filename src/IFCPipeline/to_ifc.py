@@ -12,7 +12,9 @@ tests/unit/test_ifc_pipeline.py 会用内核重开文件并逐构件核对体积
 * 几何真相来自 geomspec.build_spec(model)，与 s2_shapes.py 共用同一函数：
   墙体=带洞口布尔差的长方体，管段=沿方向拉伸的圆/矩形棱柱，房间/楼板=棱柱。
 * 层级：IfcProject -> IfcSite -> IfcBuilding -> IfcBuildingStorey(每标高) -> 构件
-  （IfcRelAggregates + IfcRelContainedInSpatialStructure）。
+  （IfcRelAggregates + IfcRelContainedInSpatialStructure）。空间结构元素只走 IfcRelAggregates：
+  IfcSpace 是 IfcSpatialStructureElement，WR41 要求它恰被一个 IfcRelAggregates 分解，
+  放进 IfcRelContainedInSpatialStructure.RelatedElements 属于 IFC4 不允许的写法。
 * 每个构件带 Pset_AiRevit：mark / material / level / distFromStart / semantic_hash，
   并且**任何非 none 的碰撞或规范问题都带 requires_human_decision=true**。
 * 洞口不做 IfcOpeningElement：Revit 侧 /place_openings 才是真开洞；IFC 导出用布尔差表达，
@@ -113,10 +115,12 @@ class IfcBuilder:
     def build_hierarchy(self) -> None:
         f = self.f
         proj_plc = self._plc([0.0, 0.0, 0.0])
+        # TrueNorth 必须满足 IfcGeometricRepresentationContext 的 North2D：
+        # DirectionRatios 恰有 2 个分量（写 3 个分量会被 conformance-kit 判 FAIL）。
         ctx = self._e("IfcGeometricRepresentationContext", ContextType="Model",
                       CoordinateSpaceDimension=3, Precision=1e-05,
                       WorldCoordinateSystem=proj_plc,
-                      TrueNorth=self._dir([0.0, 1.0, 0.0]))
+                      TrueNorth=self._dir([0.0, 1.0]))
         site_plc = self._e("IfcLocalPlacement", PlacementRelTo=proj_plc,
                            RelativePlacement=self._plc([0.0, 0.0, 0.0]))
         building_plc = self._e("IfcLocalPlacement", PlacementRelTo=site_plc,
@@ -136,6 +140,8 @@ class IfcBuilder:
                 RelatingObject=self.site, RelatedObjects=[self.building])
         self.ctx = ctx
         self._pending: Dict[Any, List[Any]] = {}
+        # IfcSpace 走 IfcRelAggregates（WR41），其余构件走 IfcRelContainedInSpatialStructure
+        self._pending_spaces: Dict[Any, List[Any]] = {}
 
     def storey_for(self, name: str):
         key = str(name)
@@ -193,7 +199,9 @@ class IfcBuilder:
 
     def _register(self, prod, kind: str, mark: str, storey, volume_mm3: float,
                   size_mm: Sequence[float]) -> None:
-        self._pending.setdefault(storey, []).append(prod)
+        bucket = (self._pending_spaces if prod.is_a() == CLASS_OF["room"]
+                  else self._pending)
+        bucket.setdefault(storey, []).append(prod)
         self.created.append({"guid": prod.GlobalId, "class": prod.is_a(), "kind": kind,
                              "mark": mark, "storey": str(storey.Name),
                              "volume_mm3": volume_mm3,
@@ -205,7 +213,13 @@ class IfcBuilder:
                 self._e("IfcRelContainedInSpatialStructure", GlobalId=self.guid_gen(),
                         Name="Spatial Containment", RelatedElements=prods,
                         RelatingStructure=storey)
+        for storey, spaces in self._pending_spaces.items():
+            if spaces:
+                self._e("IfcRelAggregates", GlobalId=self.guid_gen(),
+                        Name=f"Storey Spaces {storey.Name}",
+                        RelatingObject=storey, RelatedObjects=spaces)
         self._pending = {}
+        self._pending_spaces = {}
 
     # ------------------------------------------------------------------ geometry
     def _box_solid(self, center_mm: Sequence[float], hx_mm: float, hy_mm: float, hz_mm: float,
