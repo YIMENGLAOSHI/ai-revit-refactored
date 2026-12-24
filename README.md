@@ -2,8 +2,8 @@
 
 
 > [!NOTE]
-> **📌 仓库状态** · 🟢 活跃 · `Python` · 最近推送 2026-12-12 · 21 次提交 · **工程枢纽与生态**
-> 🏠 [账户主页](https://github.com/yimeng2026) ｜ 🗂 [全目录 garden-index](https://github.com/yimeng2026/garden-index) ｜ 📜 [运营登记 garden-registry](https://github.com/yimeng2026/garden-registry)
+> **📌 仓库状态** · 🟢 活跃 · `Python` · 最近推送 2026-12-25 · 提交历史见 [commits](https://github.com/YIMENGLAOSHI/ai-revit-refactored/commits/main) · **工程枢纽与生态**
+> 🏠 [账户主页](https://github.com/YIMENGLAOSHI) ｜ 🗂 [全目录 garden-index](https://github.com/YIMENGLAOSHI/garden-index) ｜ 📜 [运营登记 garden-registry](https://github.com/YIMENGLAOSHI/garden-registry)
 
 > **甲方交付包**：`DELIVERY/index.html` —— 双击即可打开的自包含交付首页，
 > 汇总项目模型、工程图纸、工程量清单、1:1 加工清单、3D 打印包与渲染证据。
@@ -142,4 +142,4 @@ pip install ifcopenshell   # src/IFCPipeline（IFC 导出与内核交叉核对�
 
 | 项目 | 关系 |
 |---|---|
-| [garden-openbim-adapter](https://github.com/yimeng2026/garden-openbim-adapter) | Revit 侧对接的 IR/IFC 多后端层（T1 后端消费本仓 IR） |
+| [garden-openbim-adapter](https://github.com/YIMENGLAOSHI/garden-openbim-adapter) | Revit 侧对接的 IR/IFC 多后端层（T1 后端消费本仓 IR） |
