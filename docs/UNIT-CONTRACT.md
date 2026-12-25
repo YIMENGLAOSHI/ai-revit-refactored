@@ -7,7 +7,7 @@
 | 方向 | 单位 | 出现位置 | 字段 |
 |---|---|---|---|
 | 读（Revit → 客户端） | **米 (m)** | `GET /list_walls`、`GET /list_levels` | `length_m`、`radius_m`、`start_x_m`、`elevation_m` … |
-| 写（客户端 → Revit） | **毫米 (mm)** | `POST /place_openings/plan|execute`、语义模型、shapes.json | `distFromStart`、`sillHeight`、`width`、`height` |
+| 写（客户端 → Revit） | **毫米 (mm)** | `POST /place_openings/plan\|execute`、语义模型、shapes.json | `distFromStart`、`sillHeight`、`width`、`height` |
 | Revit 内部存储 | 英尺 (ft) | 永不出现在对外字段 | 只作诊断说明 |
 | IFC 文件 | 米 (m) | `IfcSIUnit METRE` | 由 mm 除以 1000 |
 
