@@ -1,1 +1,1 @@
-ifcopenshell>=0.8.0 ; python_version < "3.14"  # 可选：src/IFCPipeline 的 IFC 导出与内核交叉核对
+ifcopenshell>=0.9.0.post1 ; python_version < "3.14"  # 可选：src/IFCPipeline 的 IFC 导出与内核交叉核对
