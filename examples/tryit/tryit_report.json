@@ -1,0 +1,556 @@
+{
+ "material": "PLA",
+ "material_src": "厂商典型值",
+ "disclaimer": "一阶梁理论筛查器；应力集中与冲击细节需网格 FEM/实测；安全件必须实机验证。",
+ "parts": {
+  "mark:W-A": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.02,
+    "SF": 2082.85,
+    "pass": true,
+    "cloud_png": "mark_W-A_stress.png"
+   },
+   "stability": {
+    "mass_kg": 2455.2,
+    "com_mm": [
+     1542.4242424242423,
+     0.0,
+     2201.515151515151
+    ],
+    "stable": true,
+    "margin_ratio": 0.0333,
+    "tip_force_N_at_top": 602.1378,
+    "support_rect_mm": [
+     0.0,
+     -100.0,
+     3000.0,
+     100.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.02,
+    "pass": false
+   }
+  },
+  "mark:W-B": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.0,
+    "SF": 12497.07,
+    "pass": true,
+    "cloud_png": "mark_W-B_stress.png"
+   },
+   "stability": {
+    "mass_kg": 11346.0,
+    "com_mm": [
+     9184.426229508197,
+     0.0,
+     2017.2131147540983
+    ],
+    "stable": true,
+    "margin_ratio": 0.0083,
+    "tip_force_N_at_top": 2782.6065,
+    "support_rect_mm": [
+     3000.0,
+     -100.0,
+     15000.0,
+     100.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.02,
+    "pass": false
+   }
+  },
+  "mark:W-C": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.0,
+    "SF": 228222.48,
+    "pass": true,
+    "cloud_png": "mark_W-C_stress.png"
+   },
+   "stability": {
+    "mass_kg": 7767.36,
+    "com_mm": [
+     15000.0,
+     4527.586206896552,
+     2110.919540229885
+    ],
+    "stable": true,
+    "margin_ratio": 0.1938,
+    "tip_force_N_at_top": 31431.5932,
+    "support_rect_mm": [
+     13350.0,
+     650.0,
+     16650.0,
+     8500.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.6,
+    "pass": false
+   }
+  },
+  "mark:W-D": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.0,
+    "SF": 12497.07,
+    "pass": true,
+    "cloud_png": "mark_W-D_stress.png"
+   },
+   "stability": {
+    "mass_kg": 11656.0,
+    "com_mm": [
+     8904.255319148937,
+     9000.0,
+     2012.7659574468084
+    ],
+    "stable": true,
+    "margin_ratio": 0.0083,
+    "tip_force_N_at_top": 2858.634,
+    "support_rect_mm": [
+     3000.0,
+     8900.0,
+     15000.0,
+     9100.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.02,
+    "pass": false
+   }
+  },
+  "mark:W-E": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.02,
+    "SF": 3124.27,
+    "pass": true,
+    "cloud_png": "mark_W-E_stress.png"
+   },
+   "stability": {
+    "mass_kg": 2976.0,
+    "com_mm": [
+     1499.9999999999998,
+     8999.999999999998,
+     1999.9999999999995
+    ],
+    "stable": true,
+    "margin_ratio": 0.0333,
+    "tip_force_N_at_top": 729.864,
+    "support_rect_mm": [
+     0.0,
+     8900.0,
+     3000.0,
+     9100.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.02,
+    "pass": false
+   }
+  },
+  "mark:W-F": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.0,
+    "SF": 230398.22,
+    "pass": true,
+    "cloud_png": "mark_W-F_stress.png"
+   },
+   "stability": {
+    "mass_kg": 7834.32,
+    "com_mm": [
+     0.0,
+     4407.264957264957,
+     2059.116809116809
+    ],
+    "stable": true,
+    "margin_ratio": 0.1475,
+    "tip_force_N_at_top": 22095.7203,
+    "support_rect_mm": [
+     -1150.0,
+     1050.0,
+     1150.0,
+     8500.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.6,
+    "pass": false
+   }
+  },
+  "mark:W-G": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.0,
+    "SF": 98795.67,
+    "pass": true,
+    "cloud_png": "mark_W-G_stress.png"
+   },
+   "stability": {
+    "mass_kg": 4229.64,
+    "com_mm": [
+     3000.0,
+     4641.292875989446,
+     2052.6385224274404
+    ],
+    "stable": true,
+    "margin_ratio": 0.1334,
+    "tip_force_N_at_top": 11500.832,
+    "support_rect_mm": [
+     -300.0,
+     700.0,
+     6300.0,
+     5750.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.48,
+    "pass": false
+   }
+  },
+  "mark:W-H": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.0,
+    "SF": 15621.34,
+    "pass": true,
+    "cloud_png": "mark_W-H_stress.png"
+   },
+   "stability": {
+    "mass_kg": 14880.0,
+    "com_mm": [
+     7500.0,
+     0.0,
+     6000.0
+    ],
+    "stable": true,
+    "margin_ratio": 0.0067,
+    "tip_force_N_at_top": 3649.32,
+    "support_rect_mm": [
+     0.0,
+     -100.0,
+     15000.0,
+     100.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.02,
+    "pass": false
+   }
+  },
+  "mark:S-1F": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.0,
+    "SF": 32451923.08,
+    "pass": true,
+    "cloud_png": "mark_S-1F_stress.png"
+   },
+   "stability": {
+    "mass_kg": 25110.0,
+    "com_mm": [
+     7500.0,
+     4500.0,
+     -75.0
+    ],
+    "stable": true,
+    "margin_ratio": 0.2572,
+    "tip_force_N_at_top": 7389873.0,
+    "support_rect_mm": [
+     0.0,
+     0.0,
+     15000.0,
+     9000.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 26.35,
+    "pass": true
+   }
+  },
+  "mark:D-01": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.03,
+    "SF": 1982.44,
+    "pass": true,
+    "cloud_png": "mark_D-01_stress.png"
+   },
+   "stability": {
+    "mass_kg": 520.8,
+    "com_mm": [
+     1299.9999999999998,
+     0.0,
+     1049.9999999999998
+    ],
+    "stable": true,
+    "margin_ratio": 0.0981,
+    "tip_force_N_at_top": 243.288,
+    "support_rect_mm": [
+     800.0,
+     -100.0,
+     1800.0,
+     100.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.08,
+    "pass": false
+   }
+  },
+  "mark:N-01": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.01,
+    "SF": 4159.74,
+    "pass": true,
+    "cloud_png": "mark_N-01_stress.png"
+   },
+   "stability": {
+    "mass_kg": 558.0,
+    "com_mm": [
+     5250.0,
+     0.0,
+     1650.0
+    ],
+    "stable": true,
+    "margin_ratio": 0.0661,
+    "tip_force_N_at_top": 364.932,
+    "support_rect_mm": [
+     4500.0,
+     -100.0,
+     6000.0,
+     100.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.15,
+    "pass": false
+   }
+  },
+  "mark:D-03": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.02,
+    "SF": 2378.93,
+    "pass": true,
+    "cloud_png": "mark_D-03_stress.png"
+   },
+   "stability": {
+    "mass_kg": 624.96,
+    "com_mm": [
+     15000.0,
+     2100.0,
+     1050.0
+    ],
+    "stable": true,
+    "margin_ratio": 0.0822,
+    "tip_force_N_at_top": 291.9456,
+    "support_rect_mm": [
+     14400.0,
+     2000.0,
+     15600.0,
+     2200.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.08,
+    "pass": false
+   }
+  },
+  "mark:N-03": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.01,
+    "SF": 6233.79,
+    "pass": true,
+    "cloud_png": "mark_N-03_stress.png"
+   },
+   "stability": {
+    "mass_kg": 535.68,
+    "com_mm": [
+     14999.999999999998,
+     6899.999999999999,
+     1499.9999999999998
+    ],
+    "stable": true,
+    "margin_ratio": 0.0552,
+    "tip_force_N_at_top": 437.9184,
+    "support_rect_mm": [
+     14100.0,
+     6800.0,
+     15900.0,
+     7000.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.24,
+    "pass": false
+   }
+  },
+  "mark:N-02": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.01,
+    "SF": 4151.13,
+    "pass": true,
+    "cloud_png": "mark_N-02_stress.png"
+   },
+   "stability": {
+    "mass_kg": 248.0,
+    "com_mm": [
+     13500.0,
+     9000.0,
+     1400.0
+    ],
+    "stable": true,
+    "margin_ratio": 0.0981,
+    "tip_force_N_at_top": 243.288,
+    "support_rect_mm": [
+     13000.0,
+     8900.0,
+     14000.0,
+     9100.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.34,
+    "pass": false
+   }
+  },
+  "mark:N-04": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.01,
+    "SF": 4159.74,
+    "pass": true,
+    "cloud_png": "mark_N-04_stress.png"
+   },
+   "stability": {
+    "mass_kg": 558.0,
+    "com_mm": [
+     0.0,
+     7050.0,
+     1650.0
+    ],
+    "stable": true,
+    "margin_ratio": 0.0661,
+    "tip_force_N_at_top": 364.932,
+    "support_rect_mm": [
+     -750.0,
+     6950.0,
+     750.0,
+     7150.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.15,
+    "pass": false
+   }
+  },
+  "mark:N-05": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.01,
+    "SF": 6233.79,
+    "pass": true,
+    "cloud_png": "mark_N-05_stress.png"
+   },
+   "stability": {
+    "mass_kg": 535.68,
+    "com_mm": [
+     0.0,
+     3199.9999999999995,
+     1499.9999999999998
+    ],
+    "stable": true,
+    "margin_ratio": 0.0552,
+    "tip_force_N_at_top": 437.9184,
+    "support_rect_mm": [
+     -900.0,
+     3100.0,
+     900.0,
+     3300.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.24,
+    "pass": false
+   }
+  },
+  "mark:D-02": {
+   "static_load": {
+    "force_N": 80.0,
+    "sigma_max_MPa": 0.11,
+    "SF": 446.33,
+    "pass": true,
+    "cloud_png": "mark_D-02_stress.png"
+   },
+   "stability": {
+    "mass_kg": 234.36,
+    "com_mm": [
+     3000.0,
+     1950.0,
+     1050.0
+    ],
+    "stable": true,
+    "margin_ratio": 0.0552,
+    "tip_force_N_at_top": 54.7398,
+    "support_rect_mm": [
+     2550.0,
+     1900.0,
+     3450.0,
+     2000.0
+    ]
+   },
+   "drop_test": {
+    "height_m": 1.2,
+    "g_mult": 400.0,
+    "SF_after_drop": 0.04,
+    "pass": false
+   }
+  }
+ },
+ "swing_demo": {
+  "length_m": 0.4,
+  "small_angle_period_s": 1.269,
+  "gif": "swing_demo.gif"
+ }
+}
