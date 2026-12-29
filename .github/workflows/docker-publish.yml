@@ -27,7 +27,7 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/YIMENGLAOSHI/ai-revit-refactored
             org.opencontainers.image.description=Code snapshot container (generic compile smoke) [Python]
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           push: true
