@@ -289,10 +289,19 @@ def analyze_piece(piece: Dict[str, Any], prof: Dict[str, Any],
 def split_plan(parts: List[Dict[str, Any]], prof: Dict[str, Any],
                granularity: str = "element", allow_split: bool = True,
                gap_mm: float = 2.0) -> Dict[str, Any]:
-    """决定打印件清单：是否沿最长轴把超幅面构件切成若干段。
+    """决定打印件清单：沿最长轴把超幅面构件拆成若干段，只给出**区间**。
 
-    返回 {"parts": [...], "plates": [[part_id...], ...]}。
-    切分只给出**区间**（沿轴的比例段），几何由 run_print3d 用 clip_part 落实。
+    返回 {"parts": [...], "split_needed": bool, "gap_mm": float, "note": str}。
+
+    现状（2026-12-30 核对，见下）：
+      * 本函数**当前未被任何调用点使用**；实际在跑的分件是
+        `Print3D/pieces.split_prim`（在 `pieces.py` 内以
+        `nxt.extend(split_prim(sp, axis, need))` 调用）。
+      * 本函数只产出 `{"axis","count"}` 区间，**不做几何切割**。
+      * 图元级切割仅支持 `box` / `swept` 两类图元；
+        **裸三角网格（如外部生成工具产出的 mesh）没有对应实现**。
+      * 原先此处写的「几何由 run_print3d 用 clip_part 落实」中的
+        `clip_part` 在全仓不存在，已删除该指向。
     """
     build = prof["build_mm"]
     out: List[Dict[str, Any]] = []
@@ -309,4 +318,4 @@ def split_plan(parts: List[Dict[str, Any]], prof: Dict[str, Any],
         else:
             out.append({**p, "splits": {"axis": axis, "count": need}, "granularity": granularity})
     return {"parts": out, "split_needed": any(x.get("splits") for x in out),
-            "gap_mm": gap_mm, "note": "拆分沿包围盒最长轴；实体级切割靠 Mesh3D 的 tile 分解"}
+            "gap_mm": gap_mm, "note": "拆分沿包围盒最长轴，仅给出区间；图元级落实见 pieces.split_prim"           "（仅 box/swept）；裸三角网格的切割尚未实现"}
