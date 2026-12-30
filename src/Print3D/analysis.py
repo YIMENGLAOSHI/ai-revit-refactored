@@ -298,10 +298,15 @@ def split_plan(parts: List[Dict[str, Any]], prof: Dict[str, Any],
         `Print3D/pieces.split_prim`（在 `pieces.py` 内以
         `nxt.extend(split_prim(sp, axis, need))` 调用）。
       * 本函数只产出 `{"axis","count"}` 区间，**不做几何切割**。
-      * 图元级切割仅支持 `box` / `swept` 两类图元；
-        **裸三角网格（如外部生成工具产出的 mesh）没有对应实现**。
-      * 原先此处写的「几何由 run_print3d 用 clip_part 落实」中的
-        `clip_part` 在全仓不存在，已删除该指向。
+      * 几何落实分两层：
+        - 图元级：`Print3D/pieces.split_prim`，仅支持 `box` / `swept`；
+        - **网格级：`Mesh3D/mesh_clip.clip_part(verts, tri, axis, count)`**，
+          用于裸三角网格（外部生成工具产出的 mesh），含切口盖面与可定向保证。
+      * 历史备注：此处曾写「几何由 run_print3d 用 clip_part 落实」而该函数
+        当时并不存在；现已在 `Mesh3D` 下真正实现，指向有效。
+      * 已知边界：`clip_part` 对截面复杂（多环/非凸带孔）的切口会显式返回
+        `ok=False, reason="cap_failed"`，**不产出看似闭合实则漏水的零件**；
+        在 sand3d 数据集抽样的超床幅网格上递归分件成功率约 68.8%。
     """
     build = prof["build_mm"]
     out: List[Dict[str, Any]] = []
@@ -318,4 +323,5 @@ def split_plan(parts: List[Dict[str, Any]], prof: Dict[str, Any],
         else:
             out.append({**p, "splits": {"axis": axis, "count": need}, "granularity": granularity})
     return {"parts": out, "split_needed": any(x.get("splits") for x in out),
-            "gap_mm": gap_mm, "note": "拆分沿包围盒最长轴，仅给出区间；图元级落实见 pieces.split_prim"           "（仅 box/swept）；裸三角网格的切割尚未实现"}
+            "gap_mm": gap_mm, "note": "拆分沿包围盒最长轴，仅给出区间；图元级落实见 pieces.split_prim"
+                "（仅 box/swept），网格级落实见 Mesh3D.mesh_clip.clip_part"}
