@@ -55,10 +55,18 @@ def signed_volume(V: Sequence[Sequence[float]], T: Sequence[int]) -> float:
 
 
 def _clip_side(verts, tri, axis: int, value: float, keep_below: bool):
-    """保留切割平面一侧，返回 (V, T)。跨界多边形补交点后扇形三角化。"""
+    """保留切割平面一侧，返回 (V, T, cut_edges)。
+
+    `cut_edges` 是**由裁剪本身产生的交线段**（每个被切三角形贡献一条）。
+    盖面边界必须用它，不能用「两端点是否都落在平面上」的几何判定：
+    上一次切割补出的盖面里，耳切对角线可能正好也落在新切割平面上
+    （切割环常带共线中点），会被误认成边界边，导致环的顶点度数出现奇数、
+    串环失败——这是本模块曾经的实测故障。
+    """
     V: List[List[float]] = []
     K: Dict[Tuple[float, float, float], int] = {}
     T: List[int] = []
+    cut_edges: List[Tuple[int, int]] = []
     for t in range(0, len(tri), 3):
         P = [list(verts[tri[t + i]]) for i in range(3)]
         S = [p[axis] - value for p in P]
@@ -87,7 +95,13 @@ def _clip_side(verts, tri, axis: int, value: float, keep_below: bool):
         ids = [_add(V, K, p) for p in outP]
         for i in range(1, len(ids) - 1):
             T += [ids[0], ids[i], ids[i + 1]]
-    return V, T
+        # 交线 = outP 中由插值产生的顶点（严格落在平面上且来自跨界）
+        onp = [idx for idx, p in enumerate(outP) if abs(p[axis] - value) <= 1e-12]
+        if len(onp) == 2:
+            a, b = ids[onp[0]], ids[onp[1]]
+            if a != b:
+                cut_edges.append((a, b))
+    return V, T, cut_edges
 
 
 def _loop_edges(V, T, axis, value):
@@ -211,37 +225,60 @@ def _plane_axes(axis: int) -> Tuple[int, int]:
     return 0, 1
 
 
-def _cap(V, T, axis, value, want_below: bool) -> bool:
-    """给切口补盖面；成功则就地扩展 T。"""
-    boundary = _loop_edges(V, T, axis, value)
+def _cap(V, T, axis, value, want_below: bool, cut_edges) -> bool:
+    """给切口补盖面；成功则就地扩展 T。边界取自裁剪时记录的交线段。"""
+    boundary = list(cut_edges)
     if not boundary:
         return True
     loops = _chain(boundary)
     if loops is None:
         return False
     u, v = _plane_axes(axis)
-    oi = max(range(len(loops)), key=lambda k: abs(_signed_area(loops[k], V, u, v)))
-    outer = loops[oi]
-    if _signed_area(outer, V, u, v) < 0:
-        outer = list(reversed(outer))          # 耳切需要 CCW
-    holes = []
-    for k, L in enumerate(loops):
-        if k == oi:
-            continue                            # 按索引跳过：反转后 `is` 会失效
-        c0 = V[max(L, key=lambda i: V[i][u])]
-        if not _in_poly(c0, outer, V, u, v):
+    # 截面可以有**多个互不相交的外环**（例如带门洞的墙被水平一切，得到门两侧
+    # 两块独立矩形）。早期实现假定"最大环是外环、其余都在其内"，遇到这种
+    # 真实建筑构件会整块判 cap_failed——那是算法缺陷，不是问题太难。
+    # 正确做法：按嵌套关系建林，每棵树的根是外环、其直接子环是孔。
+    norm = [list(L) if _signed_area(L, V, u, v) > 0 else list(reversed(L)) for L in loops]
+
+    def sample(pt):
+        return V[pt]
+
+    roots, kids = [], {i: [] for i in range(len(norm))}
+    for i, L in enumerate(norm):
+        pt = sample(max(L, key=lambda j: V[j][u]))
+        parent = None
+        for j, P in enumerate(norm):
+            if j == i:
+                continue
+            if _in_poly(pt, P, V, u, v):
+                parent = j if parent is None else (
+                    j if abs(_signed_area(P, V, u, v)) < abs(_signed_area(norm[parent], V, u, v))
+                    else parent)
+        if parent is None:
+            roots.append(i)
+        else:
+            kids[parent].append(i)
+    if not roots:
+        return False
+
+    all_tris: List[int] = []
+    for r in roots:
+        poly = list(norm[r])
+        for h in sorted(kids[r], key=lambda i: -abs(_signed_area(norm[i], V, u, v))):
+            hole = list(norm[h])
+            if _signed_area(hole, V, u, v) > 0:
+                hole = list(reversed(hole))     # 孔环与外环反向
+            poly = _bridge(poly, hole, V, u, v)
+        tris = _earcut(poly, V, u, v)
+        if not tris:
             return False
-        holes.append(L if _signed_area(L, V, u, v) > 0 else list(reversed(L)))
-    poly = list(outer)
-    for h in holes:
-        poly = _bridge(poly, h, V, u, v)
-    tris = _earcut(poly, V, u, v)
-    if not tris:
+        all_tris += tris
+    if not all_tris:
         return False
     if not want_below:                          # 上半件切口外法向为 -axis
         o = (0, 2, 1)
-        tris = [tris[i - (i % 3) + o[i % 3]] for i in range(len(tris))]
-    T += tris
+        all_tris = [all_tris[i - (i % 3) + o[i % 3]] for i in range(len(all_tris))]
+    T += all_tris
     return True
 
 
@@ -249,11 +286,11 @@ def clip_mesh(verts, tri, axis: int, value: float) -> Tuple[Dict[str, Any], Dict
     """沿 axis=value 平面切成 (below, above)。每块含 cap_ok 标志。"""
     pieces = []
     for keep_below in (True, False):
-        V, T = _clip_side(verts, tri, axis, value, keep_below)
+        V, T, cut_edges = _clip_side(verts, tri, axis, value, keep_below)
         if not T:
             pieces.append({"verts": V, "tri": T, "cap_ok": True, "empty": True})
             continue
-        ok = _cap(V, T, axis, value, keep_below)
+        ok = _cap(V, T, axis, value, keep_below, cut_edges)
         if ok and signed_volume(V, T) < 0:
             o = (2, 1, 0)
             T = [T[i - (i % 3) + o[i % 3]] for i in range(len(T))]

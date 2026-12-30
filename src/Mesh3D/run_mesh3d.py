@@ -28,7 +28,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src.IFCPipeline import geomspec  # noqa: E402
-from src.Mesh3D import tessellate, writers  # noqa: E402
+from src.Mesh3D import printing, tessellate, writers  # noqa: E402
 
 FORMATS = ("scene", "obj", "ply", "stl", "glb", "gltf")
 
@@ -49,7 +49,7 @@ def load_model(path: Path) -> Dict[str, Any]:
 
 
 def run(src: Path, outdir: Path, formats: List[str], segments: int,
-        cross_check_ifc: bool = True) -> int:
+        cross_check_ifc: bool = True, split_fit: Optional[List[int]] = None) -> int:
     outdir.mkdir(parents=True, exist_ok=True)
     doc, model = load_model(src)
     stem = src.stem.replace(".model", "")
@@ -105,6 +105,28 @@ def run(src: Path, outdir: Path, formats: List[str], segments: int,
                 files["ifc_cross_check"] = {"available": False, "reason": str(exc)}
                 print(f"[3d] ifc   交叉核对跳过：{exc}", file=sys.stderr)
 
+    if split_fit:
+        rep = printing.split_scene_to_fit(scene, tuple(split_fit), outdir / "split",
+                                          prefix=stem)
+        files["split_fit"] = {"build_mm": rep["build_mm"],
+                              "oversized_nodes": rep["oversized_nodes"],
+                              "pieces_written": rep["pieces_written"],
+                              "failed_pieces": rep["failed_pieces"],
+                              "stl_files": [f["file"] for f in rep["files"]]}
+        (outdir / f"{stem}.split.json").write_text(
+            json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"[3d] split 床幅 {rep['build_mm']}：超幅构件 {rep['oversized_nodes']} 个 -> "
+              f"分件 {rep['pieces_written']} 块，盖面/水密失败 {rep['failed_pieces']} 处"
+              f"（失败几何不写出，见 {stem}.split.json）")
+        for r in rep["rows"]:
+            if r["action"] == "split":
+                flag = "ok" if (r["watertight"] and r["volume_rel"] < 1e-6 and not r["failures"]) else "!"
+                vr = "n/a" if r["volume_rel"] is None else f"{r['volume_rel']:.2e}"
+                why = ",".join(sorted({f["reason"] for f in r["failures"]})) or "-"
+                print(f"   {flag} {r['id']} {r['size_mm']} -> {r['pieces']} 块 "
+                      f"水密={r['watertight']} 体积相对误差={vr} "
+                      f"{'DROPPED ' if r['dropped'] else ''}原因={why}")
+
     manifest = {
         "schema": "ai-revit.mesh3d.manifest/1",
         "source": {"input": str(src), "project": model.get("meta", {}).get("name"),
@@ -147,6 +169,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="逗号分隔，可选：" + ",".join(FORMATS))
     ap.add_argument("--segments", type=int, default=tessellate.SEGMENTS_CIRCLE,
                     help="圆截面的棱柱近似段数")
+    ap.add_argument("--split-fit", metavar="WxHxD", default=None,
+                    help="按成型空间（毫米，如 250x250x250）对超床幅构件做网格级分件，"
+                         "额外写出 <outdir>/split/*.stl 与 <stem>.split.json；默认不启用")
     ap.add_argument("--no-ifc-check", action="store_true")
     ap.add_argument("--with-viewer", action="store_true",
                     help="把 web/viewer.html 一并拷到 outdir（同目录可直接读 model.scene.json）")
@@ -159,8 +184,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         if src_html.exists():
             (outdir / "index.html").write_text(src_html.read_text(encoding="utf-8"), encoding="utf-8")
             print(f"[3d] viewer -> {outdir / 'index.html'}")
+    fit = None
+    if args.split_fit:
+        try:
+            nums = [int(x) for x in args.split_fit.lower().replace("×", "x").split("x") if x.strip()]
+        except ValueError:
+            raise SystemExit("--split-fit 需为 宽x高x深 毫米整数，例如 250x250x250")
+        if len(nums) != 3 or any(v <= 0 for v in nums):
+            raise SystemExit("--split-fit 需为三个正整数，例如 250x250x250")
+        fit = nums
     return run(Path(args.src), Path(args.outdir), fmts or ["scene"], args.segments,
-               cross_check_ifc=not args.no_ifc_check)
+               cross_check_ifc=not args.no_ifc_check, split_fit=fit)
 
 
 if __name__ == "__main__":
