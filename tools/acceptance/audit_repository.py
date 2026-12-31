@@ -28,7 +28,9 @@ REPO = Path(__file__).resolve().parents[2]
 EXPECT_FILES = [
     "src/Print3D/__init__.py", "src/Print3D/printers.py", "src/Print3D/pieces.py",
     "src/Print3D/orient.py", "src/Print3D/analysis.py", "src/Print3D/layout.py",
-    "src/Print3D/drawing.py", "src/Print3D/pipeline.py", "src/Print3D/run_print3d.py",
+    "src/Print3D/drawing.py", "src/Print3D/pipeline.py",
+    "src/GeoDraw/__init__.py", "src/GeoDraw/dxf.py",
+    "src/GeoDraw/sheet.py", "src/Print3D/run_print3d.py",
     "src/Mesh3D/printing.py", "src/Mesh3D/run_mesh3d.py",
     "tests/unit/test_print3d.py",
 ]
